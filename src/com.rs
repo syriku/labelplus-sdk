@@ -9,7 +9,8 @@ use crate::error::{
 };
 use crate::format::{LpFormatError, json, lp_text};
 use crate::interfaces::{
-    ILpLabel, ILpLabel_Impl, ILpPage, ILpPage_Impl, ILpProject, ILpProject_Impl,
+    ILpLabel, ILpLabel_Impl, ILpLabelBase_Impl, ILpPage, ILpPage_Impl, ILpProject, ILpProject_Impl,
+    ILpProjectBase, ILpProjectBase_Impl,
 };
 use crate::model::{LabelData, PageData, ProjectData};
 use crate::string::{ILpString, LpStrSlice, LpString};
@@ -26,7 +27,7 @@ impl LpLabel {
     }
 }
 
-impl ILpLabel_Impl for LpLabel_Impl {
+impl ILpLabelBase_Impl for LpLabel_Impl {
     unsafe fn get_x(&self) -> f64 {
         self.data.read().unwrap_or_else(|e| e.into_inner()).x
     }
@@ -57,7 +58,9 @@ impl ILpLabel_Impl for LpLabel_Impl {
         data.category_index = category_index;
         S_OK
     }
+}
 
+impl ILpLabel_Impl for LpLabel_Impl {
     unsafe fn get_translation(&self, out_text: *mut Option<ILpString>) -> HRESULT {
         let text = self
             .data
@@ -260,7 +263,7 @@ impl ILpPage_Impl for LpPage_Impl {
     }
 }
 
-#[implement(ILpProject)]
+#[implement(ILpProject, ILpProjectBase)]
 pub(crate) struct LpProject {
     data: Arc<RwLock<ProjectData>>,
 }
@@ -401,7 +404,11 @@ impl ILpProject_Impl for LpProject_Impl {
         unsafe { write_out(out_page, LpPage::from_arc(Arc::clone(page_arc))) }
     }
 
-    unsafe fn find_page_by_name(&self, name: LpStrSlice, out_page: *mut Option<ILpPage>) -> HRESULT {
+    unsafe fn find_page_by_name(
+        &self,
+        name: LpStrSlice,
+        out_page: *mut Option<ILpPage>,
+    ) -> HRESULT {
         let target = match unsafe { name.as_str() } {
             Ok(s) => s,
             Err(hr) => return hr,
@@ -568,6 +575,76 @@ impl ILpProject_Impl for LpProject_Impl {
             Ok(()) => S_OK,
             Err(_) => LP_E_IO,
         }
+    }
+}
+
+impl ILpProjectBase_Impl for LpProject_Impl {
+    unsafe fn get_comment(&self, out_comment: *mut Option<ILpString>) -> HRESULT {
+        unsafe { ILpProject_Impl::get_comment(self, out_comment) }
+    }
+
+    unsafe fn set_comment(&self, comment: LpStrSlice) -> HRESULT {
+        unsafe { ILpProject_Impl::set_comment(self, comment) }
+    }
+
+    unsafe fn category_count(&self) -> u32 {
+        unsafe { ILpProject_Impl::category_count(self) }
+    }
+
+    unsafe fn get_category(&self, index: u32, out_name: *mut Option<ILpString>) -> HRESULT {
+        unsafe { ILpProject_Impl::get_category(self, index, out_name) }
+    }
+
+    unsafe fn add_category(&self, name: LpStrSlice, out_index: *mut u32) -> HRESULT {
+        unsafe { ILpProject_Impl::add_category(self, name, out_index) }
+    }
+
+    unsafe fn rename_category(&self, index: u32, name: LpStrSlice) -> HRESULT {
+        unsafe { ILpProject_Impl::rename_category(self, index, name) }
+    }
+
+    unsafe fn remove_category(&self, index: u32) -> HRESULT {
+        unsafe { ILpProject_Impl::remove_category(self, index) }
+    }
+
+    unsafe fn clear_categories(&self) -> HRESULT {
+        unsafe { ILpProject_Impl::clear_categories(self) }
+    }
+
+    unsafe fn page_count(&self) -> u32 {
+        unsafe { ILpProject_Impl::page_count(self) }
+    }
+
+    unsafe fn rename_page(&self, index: u32, name: LpStrSlice) -> HRESULT {
+        unsafe { ILpProject_Impl::rename_page(self, index, name) }
+    }
+
+    unsafe fn remove_page(&self, index: u32) -> HRESULT {
+        unsafe { ILpProject_Impl::remove_page(self, index) }
+    }
+
+    unsafe fn move_page(&self, from_index: u32, to_index: u32) -> HRESULT {
+        unsafe { ILpProject_Impl::move_page(self, from_index, to_index) }
+    }
+
+    unsafe fn clear_pages(&self) -> HRESULT {
+        unsafe { ILpProject_Impl::clear_pages(self) }
+    }
+
+    unsafe fn export_lp_text(&self, out_text: *mut Option<ILpString>) -> HRESULT {
+        unsafe { ILpProject_Impl::export_lp_text(self, out_text) }
+    }
+
+    unsafe fn export_lp_file(&self, path: LpStrSlice) -> HRESULT {
+        unsafe { ILpProject_Impl::export_lp_file(self, path) }
+    }
+
+    unsafe fn export_json(&self, out_json: *mut Option<ILpString>) -> HRESULT {
+        unsafe { ILpProject_Impl::export_json(self, out_json) }
+    }
+
+    unsafe fn save_json_file(&self, path: LpStrSlice) -> HRESULT {
+        unsafe { ILpProject_Impl::save_json_file(self, path) }
     }
 }
 

@@ -9,6 +9,9 @@ pub const E_NOT_FOUND: HRESULT = HRESULT(0x8007_0490_u32 as i32);
 pub const LP_E_FORMAT: HRESULT = HRESULT(0x8004_1001_u32 as i32);
 pub const LP_E_IO: HRESULT = HRESULT(0x8004_1002_u32 as i32);
 
+pub const LP_E_PROOFREAD_MODE_ACTIVE: HRESULT = HRESULT(0x8004_1003_u32 as i32);
+pub const LP_E_PROOFREAD_MODE_INACTIVE: HRESULT = HRESULT(0x8004_1004_u32 as i32);
+
 #[inline]
 pub(crate) unsafe fn write_out<T>(out: *mut Option<T>, value: T) -> HRESULT {
     if out.is_null() {

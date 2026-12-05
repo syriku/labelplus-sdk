@@ -73,6 +73,14 @@ typedef int32_t HRESULT;
 #  define LP_E_IO ((HRESULT)0x80041002u)
 #endif
 
+#ifndef LP_E_PROOFREAD_MODE_ACTIVE
+#  define LP_E_PROOFREAD_MODE_ACTIVE ((HRESULT)0x80041003u)
+#endif
+
+#ifndef LP_E_PROOFREAD_MODE_INACTIVE
+#  define LP_E_PROOFREAD_MODE_INACTIVE ((HRESULT)0x80041004u)
+#endif
+
 #ifndef GUID_DEFINED
 #  define GUID_DEFINED
 typedef struct _GUID {
@@ -143,6 +151,30 @@ static const GUID IID_ILpProject = {
     0x8a6d3c14u, 0x9e7bu, 0x4f21u, { 0xb4u, 0xa2u, 0x6du, 0x91u, 0xe3u, 0xc7u, 0x20u, 0x04u }
 };
 
+static const GUID IID_ILpLabelBase = {
+    0x8a6d3c14u, 0x9e7bu, 0x4f21u, { 0xb4u, 0xa2u, 0x6du, 0x91u, 0xe3u, 0xc7u, 0x20u, 0x05u }
+};
+
+static const GUID IID_ILpProjectBase = {
+    0x8a6d3c14u, 0x9e7bu, 0x4f21u, { 0xb4u, 0xa2u, 0x6du, 0x91u, 0xe3u, 0xc7u, 0x20u, 0x06u }
+};
+
+static const GUID IID_ILpTranslationLabel = {
+    0x8a6d3c14u, 0x9e7bu, 0x4f21u, { 0xb4u, 0xa2u, 0x6du, 0x91u, 0xe3u, 0xc7u, 0x20u, 0x07u }
+};
+
+static const GUID IID_ILpProofreadLabel = {
+    0x8a6d3c14u, 0x9e7bu, 0x4f21u, { 0xb4u, 0xa2u, 0x6du, 0x91u, 0xe3u, 0xc7u, 0x20u, 0x08u }
+};
+
+static const GUID IID_ILpProofreadPage = {
+    0x8a6d3c14u, 0x9e7bu, 0x4f21u, { 0xb4u, 0xa2u, 0x6du, 0x91u, 0xe3u, 0xc7u, 0x20u, 0x09u }
+};
+
+static const GUID IID_ILpProofreadProject = {
+    0x8a6d3c14u, 0x9e7bu, 0x4f21u, { 0xb4u, 0xa2u, 0x6du, 0x91u, 0xe3u, 0xc7u, 0x20u, 0x0au }
+};
+
 typedef struct LpStrSlice {
     const uint8_t *ptr;
     size_t len;
@@ -154,6 +186,12 @@ struct ILpString;
 struct ILpLabel;
 struct ILpPage;
 struct ILpProject;
+struct ILpLabelBase;
+struct ILpProjectBase;
+struct ILpTranslationLabel;
+struct ILpProofreadLabel;
+struct ILpProofreadPage;
+struct ILpProofreadProject;
 
 struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c72001") ILpString : public IUnknown {
     virtual size_t LP_CALL byte_len(void) = 0;
@@ -161,12 +199,15 @@ struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c72001") ILpString : public I
     virtual HRESULT LP_CALL as_bytes(const uint8_t **out_ptr, size_t *out_len) = 0;
 };
 
-struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c72002") ILpLabel : public IUnknown {
+struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c72005") ILpLabelBase : public IUnknown {
     virtual double LP_CALL get_x(void) = 0;
     virtual double LP_CALL get_y(void) = 0;
     virtual HRESULT LP_CALL set_position(double x, double y) = 0;
     virtual uint32_t LP_CALL get_category_index(void) = 0;
     virtual HRESULT LP_CALL set_category_index(uint32_t category_index) = 0;
+};
+
+struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c72002") ILpLabel : public ILpLabelBase {
     virtual HRESULT LP_CALL get_translation(ILpString **out_text) = 0;
     virtual HRESULT LP_CALL set_translation(LpStrSlice text) = 0;
     virtual HRESULT LP_CALL get_proofread_text(ILpString **out_text) = 0;
@@ -227,12 +268,105 @@ struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c72004") ILpProject : public 
     virtual HRESULT LP_CALL save_json_file(LpStrSlice path) = 0;
 };
 
+struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c72006") ILpProjectBase : public IUnknown {
+    virtual HRESULT LP_CALL get_comment(ILpString **out_comment) = 0;
+    virtual HRESULT LP_CALL set_comment(LpStrSlice comment) = 0;
+    virtual uint32_t LP_CALL category_count(void) = 0;
+    virtual HRESULT LP_CALL get_category(uint32_t index, ILpString **out_name) = 0;
+    virtual HRESULT LP_CALL add_category(LpStrSlice name, uint32_t *out_index) = 0;
+    virtual HRESULT LP_CALL rename_category(uint32_t index, LpStrSlice name) = 0;
+    virtual HRESULT LP_CALL remove_category(uint32_t index) = 0;
+    virtual HRESULT LP_CALL clear_categories(void) = 0;
+    virtual uint32_t LP_CALL page_count(void) = 0;
+    virtual HRESULT LP_CALL rename_page(uint32_t index, LpStrSlice name) = 0;
+    virtual HRESULT LP_CALL remove_page(uint32_t index) = 0;
+    virtual HRESULT LP_CALL move_page(uint32_t from_index, uint32_t to_index) = 0;
+    virtual HRESULT LP_CALL clear_pages(void) = 0;
+    virtual HRESULT LP_CALL export_lp_text(ILpString **out_text) = 0;
+    virtual HRESULT LP_CALL export_lp_file(LpStrSlice path) = 0;
+    virtual HRESULT LP_CALL export_json(ILpString **out_json) = 0;
+    virtual HRESULT LP_CALL save_json_file(LpStrSlice path) = 0;
+};
+
+struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c72007") ILpTranslationLabel : public ILpLabelBase {
+    virtual HRESULT LP_CALL get_text(ILpString **out_text) = 0;
+    virtual HRESULT LP_CALL set_text(LpStrSlice text) = 0;
+};
+
+struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c72008") ILpProofreadLabel : public ILpLabelBase {
+    virtual HRESULT LP_CALL get_text(ILpString **out_text) = 0;
+    virtual HRESULT LP_CALL set_text(LpStrSlice text) = 0;
+    virtual bool LP_CALL is_proofread_confirmed(void) = 0;
+    virtual HRESULT LP_CALL set_proofread_confirmed(bool confirmed) = 0;
+    virtual bool LP_CALL is_deleted(void) = 0;
+    virtual bool LP_CALL is_added(void) = 0;
+    virtual HRESULT LP_CALL get_origin_translation_label(ILpTranslationLabel **out_label) = 0;
+};
+
+struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c72009") ILpProofreadPage : public IUnknown {
+    virtual HRESULT LP_CALL get_name(ILpString **out_name) = 0;
+    virtual HRESULT LP_CALL set_name(LpStrSlice name) = 0;
+    virtual bool LP_CALL is_proofread_mode(void) = 0;
+    virtual uint32_t LP_CALL translation_label_count(void) = 0;
+    virtual HRESULT LP_CALL get_translation_label(uint32_t index, ILpTranslationLabel **out_label) = 0;
+    virtual HRESULT LP_CALL add_translation_label(
+        double x,
+        double y,
+        uint32_t category_index,
+        LpStrSlice text,
+        ILpTranslationLabel **out_label) = 0;
+    virtual HRESULT LP_CALL insert_translation_label(
+        uint32_t index,
+        double x,
+        double y,
+        uint32_t category_index,
+        LpStrSlice text,
+        ILpTranslationLabel **out_label) = 0;
+    virtual HRESULT LP_CALL remove_translation_label(uint32_t index) = 0;
+    virtual HRESULT LP_CALL move_translation_label(uint32_t from_index, uint32_t to_index) = 0;
+    virtual HRESULT LP_CALL clear_translation_labels(void) = 0;
+    virtual uint32_t LP_CALL proofread_label_count(void) = 0;
+    virtual HRESULT LP_CALL get_proofread_label(uint32_t index, ILpProofreadLabel **out_label) = 0;
+    virtual HRESULT LP_CALL add_proofread_label(
+        double x,
+        double y,
+        uint32_t category_index,
+        LpStrSlice text,
+        ILpProofreadLabel **out_label) = 0;
+    virtual HRESULT LP_CALL insert_proofread_label(
+        uint32_t index,
+        double x,
+        double y,
+        uint32_t category_index,
+        LpStrSlice text,
+        ILpProofreadLabel **out_label) = 0;
+    virtual HRESULT LP_CALL remove_proofread_label(uint32_t index) = 0;
+    virtual HRESULT LP_CALL restore_proofread_label(uint32_t index) = 0;
+    virtual HRESULT LP_CALL move_proofread_label(uint32_t from_index, uint32_t to_index) = 0;
+    virtual HRESULT LP_CALL clear_proofread_labels(void) = 0;
+};
+
+struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c7200a") ILpProofreadProject : public ILpProjectBase {
+    virtual bool LP_CALL is_proofread_mode(void) = 0;
+    virtual HRESULT LP_CALL enable_proofread_mode(void) = 0;
+    virtual HRESULT LP_CALL get_page(uint32_t index, ILpProofreadPage **out_page) = 0;
+    virtual HRESULT LP_CALL find_page_by_name(LpStrSlice name, ILpProofreadPage **out_page) = 0;
+    virtual HRESULT LP_CALL add_page(LpStrSlice name, ILpProofreadPage **out_page) = 0;
+    virtual HRESULT LP_CALL insert_page(uint32_t index, LpStrSlice name, ILpProofreadPage **out_page) = 0;
+};
+
 #else
 
 typedef struct ILpString ILpString;
 typedef struct ILpLabel ILpLabel;
 typedef struct ILpPage ILpPage;
 typedef struct ILpProject ILpProject;
+typedef struct ILpLabelBase ILpLabelBase;
+typedef struct ILpProjectBase ILpProjectBase;
+typedef struct ILpTranslationLabel ILpTranslationLabel;
+typedef struct ILpProofreadLabel ILpProofreadLabel;
+typedef struct ILpProofreadPage ILpProofreadPage;
+typedef struct ILpProofreadProject ILpProofreadProject;
 
 typedef struct ILpStringVtbl {
     HRESULT (LP_CALL *QueryInterface)(ILpString *This, LP_REFIID riid, void **ppvObject);
@@ -344,6 +478,187 @@ struct ILpProject {
     const ILpProjectVtbl *lpVtbl;
 };
 
+typedef struct ILpLabelBaseVtbl {
+    HRESULT (LP_CALL *QueryInterface)(ILpLabelBase *This, LP_REFIID riid, void **ppvObject);
+    lp_ulong_t (LP_CALL *AddRef)(ILpLabelBase *This);
+    lp_ulong_t (LP_CALL *Release)(ILpLabelBase *This);
+    double (LP_CALL *get_x)(ILpLabelBase *This);
+    double (LP_CALL *get_y)(ILpLabelBase *This);
+    HRESULT (LP_CALL *set_position)(ILpLabelBase *This, double x, double y);
+    uint32_t (LP_CALL *get_category_index)(ILpLabelBase *This);
+    HRESULT (LP_CALL *set_category_index)(ILpLabelBase *This, uint32_t category_index);
+} ILpLabelBaseVtbl;
+
+struct ILpLabelBase {
+    const ILpLabelBaseVtbl *lpVtbl;
+};
+
+typedef struct ILpProjectBaseVtbl {
+    HRESULT (LP_CALL *QueryInterface)(ILpProjectBase *This, LP_REFIID riid, void **ppvObject);
+    lp_ulong_t (LP_CALL *AddRef)(ILpProjectBase *This);
+    lp_ulong_t (LP_CALL *Release)(ILpProjectBase *This);
+    HRESULT (LP_CALL *get_comment)(ILpProjectBase *This, ILpString **out_comment);
+    HRESULT (LP_CALL *set_comment)(ILpProjectBase *This, LpStrSlice comment);
+    uint32_t (LP_CALL *category_count)(ILpProjectBase *This);
+    HRESULT (LP_CALL *get_category)(ILpProjectBase *This, uint32_t index, ILpString **out_name);
+    HRESULT (LP_CALL *add_category)(ILpProjectBase *This, LpStrSlice name, uint32_t *out_index);
+    HRESULT (LP_CALL *rename_category)(ILpProjectBase *This, uint32_t index, LpStrSlice name);
+    HRESULT (LP_CALL *remove_category)(ILpProjectBase *This, uint32_t index);
+    HRESULT (LP_CALL *clear_categories)(ILpProjectBase *This);
+    uint32_t (LP_CALL *page_count)(ILpProjectBase *This);
+    HRESULT (LP_CALL *rename_page)(ILpProjectBase *This, uint32_t index, LpStrSlice name);
+    HRESULT (LP_CALL *remove_page)(ILpProjectBase *This, uint32_t index);
+    HRESULT (LP_CALL *move_page)(ILpProjectBase *This, uint32_t from_index, uint32_t to_index);
+    HRESULT (LP_CALL *clear_pages)(ILpProjectBase *This);
+    HRESULT (LP_CALL *export_lp_text)(ILpProjectBase *This, ILpString **out_text);
+    HRESULT (LP_CALL *export_lp_file)(ILpProjectBase *This, LpStrSlice path);
+    HRESULT (LP_CALL *export_json)(ILpProjectBase *This, ILpString **out_json);
+    HRESULT (LP_CALL *save_json_file)(ILpProjectBase *This, LpStrSlice path);
+} ILpProjectBaseVtbl;
+
+struct ILpProjectBase {
+    const ILpProjectBaseVtbl *lpVtbl;
+};
+
+typedef struct ILpTranslationLabelVtbl {
+    HRESULT (LP_CALL *QueryInterface)(ILpTranslationLabel *This, LP_REFIID riid, void **ppvObject);
+    lp_ulong_t (LP_CALL *AddRef)(ILpTranslationLabel *This);
+    lp_ulong_t (LP_CALL *Release)(ILpTranslationLabel *This);
+    double (LP_CALL *get_x)(ILpTranslationLabel *This);
+    double (LP_CALL *get_y)(ILpTranslationLabel *This);
+    HRESULT (LP_CALL *set_position)(ILpTranslationLabel *This, double x, double y);
+    uint32_t (LP_CALL *get_category_index)(ILpTranslationLabel *This);
+    HRESULT (LP_CALL *set_category_index)(ILpTranslationLabel *This, uint32_t category_index);
+    HRESULT (LP_CALL *get_text)(ILpTranslationLabel *This, ILpString **out_text);
+    HRESULT (LP_CALL *set_text)(ILpTranslationLabel *This, LpStrSlice text);
+} ILpTranslationLabelVtbl;
+
+struct ILpTranslationLabel {
+    const ILpTranslationLabelVtbl *lpVtbl;
+};
+
+typedef struct ILpProofreadLabelVtbl {
+    HRESULT (LP_CALL *QueryInterface)(ILpProofreadLabel *This, LP_REFIID riid, void **ppvObject);
+    lp_ulong_t (LP_CALL *AddRef)(ILpProofreadLabel *This);
+    lp_ulong_t (LP_CALL *Release)(ILpProofreadLabel *This);
+    double (LP_CALL *get_x)(ILpProofreadLabel *This);
+    double (LP_CALL *get_y)(ILpProofreadLabel *This);
+    HRESULT (LP_CALL *set_position)(ILpProofreadLabel *This, double x, double y);
+    uint32_t (LP_CALL *get_category_index)(ILpProofreadLabel *This);
+    HRESULT (LP_CALL *set_category_index)(ILpProofreadLabel *This, uint32_t category_index);
+    HRESULT (LP_CALL *get_text)(ILpProofreadLabel *This, ILpString **out_text);
+    HRESULT (LP_CALL *set_text)(ILpProofreadLabel *This, LpStrSlice text);
+    bool (LP_CALL *is_proofread_confirmed)(ILpProofreadLabel *This);
+    HRESULT (LP_CALL *set_proofread_confirmed)(ILpProofreadLabel *This, bool confirmed);
+    bool (LP_CALL *is_deleted)(ILpProofreadLabel *This);
+    bool (LP_CALL *is_added)(ILpProofreadLabel *This);
+    HRESULT (LP_CALL *get_origin_translation_label)(ILpProofreadLabel *This, ILpTranslationLabel **out_label);
+} ILpProofreadLabelVtbl;
+
+struct ILpProofreadLabel {
+    const ILpProofreadLabelVtbl *lpVtbl;
+};
+
+typedef struct ILpProofreadPageVtbl {
+    HRESULT (LP_CALL *QueryInterface)(ILpProofreadPage *This, LP_REFIID riid, void **ppvObject);
+    lp_ulong_t (LP_CALL *AddRef)(ILpProofreadPage *This);
+    lp_ulong_t (LP_CALL *Release)(ILpProofreadPage *This);
+    HRESULT (LP_CALL *get_name)(ILpProofreadPage *This, ILpString **out_name);
+    HRESULT (LP_CALL *set_name)(ILpProofreadPage *This, LpStrSlice name);
+    bool (LP_CALL *is_proofread_mode)(ILpProofreadPage *This);
+    uint32_t (LP_CALL *translation_label_count)(ILpProofreadPage *This);
+    HRESULT (LP_CALL *get_translation_label)(
+        ILpProofreadPage *This,
+        uint32_t index,
+        ILpTranslationLabel **out_label);
+    HRESULT (LP_CALL *add_translation_label)(
+        ILpProofreadPage *This,
+        double x,
+        double y,
+        uint32_t category_index,
+        LpStrSlice text,
+        ILpTranslationLabel **out_label);
+    HRESULT (LP_CALL *insert_translation_label)(
+        ILpProofreadPage *This,
+        uint32_t index,
+        double x,
+        double y,
+        uint32_t category_index,
+        LpStrSlice text,
+        ILpTranslationLabel **out_label);
+    HRESULT (LP_CALL *remove_translation_label)(ILpProofreadPage *This, uint32_t index);
+    HRESULT (LP_CALL *move_translation_label)(ILpProofreadPage *This, uint32_t from_index, uint32_t to_index);
+    HRESULT (LP_CALL *clear_translation_labels)(ILpProofreadPage *This);
+    uint32_t (LP_CALL *proofread_label_count)(ILpProofreadPage *This);
+    HRESULT (LP_CALL *get_proofread_label)(
+        ILpProofreadPage *This,
+        uint32_t index,
+        ILpProofreadLabel **out_label);
+    HRESULT (LP_CALL *add_proofread_label)(
+        ILpProofreadPage *This,
+        double x,
+        double y,
+        uint32_t category_index,
+        LpStrSlice text,
+        ILpProofreadLabel **out_label);
+    HRESULT (LP_CALL *insert_proofread_label)(
+        ILpProofreadPage *This,
+        uint32_t index,
+        double x,
+        double y,
+        uint32_t category_index,
+        LpStrSlice text,
+        ILpProofreadLabel **out_label);
+    HRESULT (LP_CALL *remove_proofread_label)(ILpProofreadPage *This, uint32_t index);
+    HRESULT (LP_CALL *restore_proofread_label)(ILpProofreadPage *This, uint32_t index);
+    HRESULT (LP_CALL *move_proofread_label)(ILpProofreadPage *This, uint32_t from_index, uint32_t to_index);
+    HRESULT (LP_CALL *clear_proofread_labels)(ILpProofreadPage *This);
+} ILpProofreadPageVtbl;
+
+struct ILpProofreadPage {
+    const ILpProofreadPageVtbl *lpVtbl;
+};
+
+typedef struct ILpProofreadProjectVtbl {
+    HRESULT (LP_CALL *QueryInterface)(ILpProofreadProject *This, LP_REFIID riid, void **ppvObject);
+    lp_ulong_t (LP_CALL *AddRef)(ILpProofreadProject *This);
+    lp_ulong_t (LP_CALL *Release)(ILpProofreadProject *This);
+    HRESULT (LP_CALL *get_comment)(ILpProofreadProject *This, ILpString **out_comment);
+    HRESULT (LP_CALL *set_comment)(ILpProofreadProject *This, LpStrSlice comment);
+    uint32_t (LP_CALL *category_count)(ILpProofreadProject *This);
+    HRESULT (LP_CALL *get_category)(ILpProofreadProject *This, uint32_t index, ILpString **out_name);
+    HRESULT (LP_CALL *add_category)(ILpProofreadProject *This, LpStrSlice name, uint32_t *out_index);
+    HRESULT (LP_CALL *rename_category)(ILpProofreadProject *This, uint32_t index, LpStrSlice name);
+    HRESULT (LP_CALL *remove_category)(ILpProofreadProject *This, uint32_t index);
+    HRESULT (LP_CALL *clear_categories)(ILpProofreadProject *This);
+    uint32_t (LP_CALL *page_count)(ILpProofreadProject *This);
+    HRESULT (LP_CALL *rename_page)(ILpProofreadProject *This, uint32_t index, LpStrSlice name);
+    HRESULT (LP_CALL *remove_page)(ILpProofreadProject *This, uint32_t index);
+    HRESULT (LP_CALL *move_page)(ILpProofreadProject *This, uint32_t from_index, uint32_t to_index);
+    HRESULT (LP_CALL *clear_pages)(ILpProofreadProject *This);
+    HRESULT (LP_CALL *export_lp_text)(ILpProofreadProject *This, ILpString **out_text);
+    HRESULT (LP_CALL *export_lp_file)(ILpProofreadProject *This, LpStrSlice path);
+    HRESULT (LP_CALL *export_json)(ILpProofreadProject *This, ILpString **out_json);
+    HRESULT (LP_CALL *save_json_file)(ILpProofreadProject *This, LpStrSlice path);
+    bool (LP_CALL *is_proofread_mode)(ILpProofreadProject *This);
+    HRESULT (LP_CALL *enable_proofread_mode)(ILpProofreadProject *This);
+    HRESULT (LP_CALL *get_page)(ILpProofreadProject *This, uint32_t index, ILpProofreadPage **out_page);
+    HRESULT (LP_CALL *find_page_by_name)(
+        ILpProofreadProject *This,
+        LpStrSlice name,
+        ILpProofreadPage **out_page);
+    HRESULT (LP_CALL *add_page)(ILpProofreadProject *This, LpStrSlice name, ILpProofreadPage **out_page);
+    HRESULT (LP_CALL *insert_page)(
+        ILpProofreadProject *This,
+        uint32_t index,
+        LpStrSlice name,
+        ILpProofreadPage **out_page);
+} ILpProofreadProjectVtbl;
+
+struct ILpProofreadProject {
+    const ILpProofreadProjectVtbl *lpVtbl;
+};
+
 #define ILpString_QueryInterface(This, riid, ppvObject) ((This)->lpVtbl->QueryInterface(This, riid, ppvObject))
 #define ILpString_AddRef(This) ((This)->lpVtbl->AddRef(This))
 #define ILpString_Release(This) ((This)->lpVtbl->Release(This))
@@ -407,6 +722,212 @@ struct ILpProject {
 #define ILpProject_export_json(This, out_json) ((This)->lpVtbl->export_json(This, out_json))
 #define ILpProject_save_json_file(This, path) ((This)->lpVtbl->save_json_file(This, path))
 
+#define ILpLabelBase_QueryInterface(This, riid, ppvObject) \
+    ((This)->lpVtbl->QueryInterface(This, riid, ppvObject))
+#define ILpLabelBase_AddRef(This) \
+    ((This)->lpVtbl->AddRef(This))
+#define ILpLabelBase_Release(This) \
+    ((This)->lpVtbl->Release(This))
+#define ILpLabelBase_get_x(This) \
+    ((This)->lpVtbl->get_x(This))
+#define ILpLabelBase_get_y(This) \
+    ((This)->lpVtbl->get_y(This))
+#define ILpLabelBase_set_position(This, x, y) \
+    ((This)->lpVtbl->set_position(This, x, y))
+#define ILpLabelBase_get_category_index(This) \
+    ((This)->lpVtbl->get_category_index(This))
+#define ILpLabelBase_set_category_index(This, category_index) \
+    ((This)->lpVtbl->set_category_index(This, category_index))
+
+#define ILpProjectBase_QueryInterface(This, riid, ppvObject) \
+    ((This)->lpVtbl->QueryInterface(This, riid, ppvObject))
+#define ILpProjectBase_AddRef(This) \
+    ((This)->lpVtbl->AddRef(This))
+#define ILpProjectBase_Release(This) \
+    ((This)->lpVtbl->Release(This))
+#define ILpProjectBase_get_comment(This, out_comment) \
+    ((This)->lpVtbl->get_comment(This, out_comment))
+#define ILpProjectBase_set_comment(This, comment) \
+    ((This)->lpVtbl->set_comment(This, comment))
+#define ILpProjectBase_category_count(This) \
+    ((This)->lpVtbl->category_count(This))
+#define ILpProjectBase_get_category(This, index, out_name) \
+    ((This)->lpVtbl->get_category(This, index, out_name))
+#define ILpProjectBase_add_category(This, name, out_index) \
+    ((This)->lpVtbl->add_category(This, name, out_index))
+#define ILpProjectBase_rename_category(This, index, name) \
+    ((This)->lpVtbl->rename_category(This, index, name))
+#define ILpProjectBase_remove_category(This, index) \
+    ((This)->lpVtbl->remove_category(This, index))
+#define ILpProjectBase_clear_categories(This) \
+    ((This)->lpVtbl->clear_categories(This))
+#define ILpProjectBase_page_count(This) \
+    ((This)->lpVtbl->page_count(This))
+#define ILpProjectBase_rename_page(This, index, name) \
+    ((This)->lpVtbl->rename_page(This, index, name))
+#define ILpProjectBase_remove_page(This, index) \
+    ((This)->lpVtbl->remove_page(This, index))
+#define ILpProjectBase_move_page(This, from_index, to_index) \
+    ((This)->lpVtbl->move_page(This, from_index, to_index))
+#define ILpProjectBase_clear_pages(This) \
+    ((This)->lpVtbl->clear_pages(This))
+#define ILpProjectBase_export_lp_text(This, out_text) \
+    ((This)->lpVtbl->export_lp_text(This, out_text))
+#define ILpProjectBase_export_lp_file(This, path) \
+    ((This)->lpVtbl->export_lp_file(This, path))
+#define ILpProjectBase_export_json(This, out_json) \
+    ((This)->lpVtbl->export_json(This, out_json))
+#define ILpProjectBase_save_json_file(This, path) \
+    ((This)->lpVtbl->save_json_file(This, path))
+
+#define ILpTranslationLabel_QueryInterface(This, riid, ppvObject) \
+    ((This)->lpVtbl->QueryInterface(This, riid, ppvObject))
+#define ILpTranslationLabel_AddRef(This) \
+    ((This)->lpVtbl->AddRef(This))
+#define ILpTranslationLabel_Release(This) \
+    ((This)->lpVtbl->Release(This))
+#define ILpTranslationLabel_get_x(This) \
+    ((This)->lpVtbl->get_x(This))
+#define ILpTranslationLabel_get_y(This) \
+    ((This)->lpVtbl->get_y(This))
+#define ILpTranslationLabel_set_position(This, x, y) \
+    ((This)->lpVtbl->set_position(This, x, y))
+#define ILpTranslationLabel_get_category_index(This) \
+    ((This)->lpVtbl->get_category_index(This))
+#define ILpTranslationLabel_set_category_index(This, category_index) \
+    ((This)->lpVtbl->set_category_index(This, category_index))
+#define ILpTranslationLabel_get_text(This, out_text) \
+    ((This)->lpVtbl->get_text(This, out_text))
+#define ILpTranslationLabel_set_text(This, text) \
+    ((This)->lpVtbl->set_text(This, text))
+
+#define ILpProofreadLabel_QueryInterface(This, riid, ppvObject) \
+    ((This)->lpVtbl->QueryInterface(This, riid, ppvObject))
+#define ILpProofreadLabel_AddRef(This) \
+    ((This)->lpVtbl->AddRef(This))
+#define ILpProofreadLabel_Release(This) \
+    ((This)->lpVtbl->Release(This))
+#define ILpProofreadLabel_get_x(This) \
+    ((This)->lpVtbl->get_x(This))
+#define ILpProofreadLabel_get_y(This) \
+    ((This)->lpVtbl->get_y(This))
+#define ILpProofreadLabel_set_position(This, x, y) \
+    ((This)->lpVtbl->set_position(This, x, y))
+#define ILpProofreadLabel_get_category_index(This) \
+    ((This)->lpVtbl->get_category_index(This))
+#define ILpProofreadLabel_set_category_index(This, category_index) \
+    ((This)->lpVtbl->set_category_index(This, category_index))
+#define ILpProofreadLabel_get_text(This, out_text) \
+    ((This)->lpVtbl->get_text(This, out_text))
+#define ILpProofreadLabel_set_text(This, text) \
+    ((This)->lpVtbl->set_text(This, text))
+#define ILpProofreadLabel_is_proofread_confirmed(This) \
+    ((This)->lpVtbl->is_proofread_confirmed(This))
+#define ILpProofreadLabel_set_proofread_confirmed(This, confirmed) \
+    ((This)->lpVtbl->set_proofread_confirmed(This, confirmed))
+#define ILpProofreadLabel_is_deleted(This) \
+    ((This)->lpVtbl->is_deleted(This))
+#define ILpProofreadLabel_is_added(This) \
+    ((This)->lpVtbl->is_added(This))
+#define ILpProofreadLabel_get_origin_translation_label(This, out_label) \
+    ((This)->lpVtbl->get_origin_translation_label(This, out_label))
+
+#define ILpProofreadPage_QueryInterface(This, riid, ppvObject) \
+    ((This)->lpVtbl->QueryInterface(This, riid, ppvObject))
+#define ILpProofreadPage_AddRef(This) \
+    ((This)->lpVtbl->AddRef(This))
+#define ILpProofreadPage_Release(This) \
+    ((This)->lpVtbl->Release(This))
+#define ILpProofreadPage_get_name(This, out_name) \
+    ((This)->lpVtbl->get_name(This, out_name))
+#define ILpProofreadPage_set_name(This, name) \
+    ((This)->lpVtbl->set_name(This, name))
+#define ILpProofreadPage_is_proofread_mode(This) \
+    ((This)->lpVtbl->is_proofread_mode(This))
+#define ILpProofreadPage_translation_label_count(This) \
+    ((This)->lpVtbl->translation_label_count(This))
+#define ILpProofreadPage_get_translation_label(This, index, out_label) \
+    ((This)->lpVtbl->get_translation_label(This, index, out_label))
+#define ILpProofreadPage_add_translation_label(This, x, y, category_index, text, out_label) \
+    ((This)->lpVtbl->add_translation_label(This, x, y, category_index, text, out_label))
+#define ILpProofreadPage_insert_translation_label(This, index, x, y, category_index, text, out_label) \
+    ((This)->lpVtbl->insert_translation_label(This, index, x, y, category_index, text, out_label))
+#define ILpProofreadPage_remove_translation_label(This, index) \
+    ((This)->lpVtbl->remove_translation_label(This, index))
+#define ILpProofreadPage_move_translation_label(This, from_index, to_index) \
+    ((This)->lpVtbl->move_translation_label(This, from_index, to_index))
+#define ILpProofreadPage_clear_translation_labels(This) \
+    ((This)->lpVtbl->clear_translation_labels(This))
+#define ILpProofreadPage_proofread_label_count(This) \
+    ((This)->lpVtbl->proofread_label_count(This))
+#define ILpProofreadPage_get_proofread_label(This, index, out_label) \
+    ((This)->lpVtbl->get_proofread_label(This, index, out_label))
+#define ILpProofreadPage_add_proofread_label(This, x, y, category_index, text, out_label) \
+    ((This)->lpVtbl->add_proofread_label(This, x, y, category_index, text, out_label))
+#define ILpProofreadPage_insert_proofread_label(This, index, x, y, category_index, text, out_label) \
+    ((This)->lpVtbl->insert_proofread_label(This, index, x, y, category_index, text, out_label))
+#define ILpProofreadPage_remove_proofread_label(This, index) \
+    ((This)->lpVtbl->remove_proofread_label(This, index))
+#define ILpProofreadPage_restore_proofread_label(This, index) \
+    ((This)->lpVtbl->restore_proofread_label(This, index))
+#define ILpProofreadPage_move_proofread_label(This, from_index, to_index) \
+    ((This)->lpVtbl->move_proofread_label(This, from_index, to_index))
+#define ILpProofreadPage_clear_proofread_labels(This) \
+    ((This)->lpVtbl->clear_proofread_labels(This))
+
+#define ILpProofreadProject_QueryInterface(This, riid, ppvObject) \
+    ((This)->lpVtbl->QueryInterface(This, riid, ppvObject))
+#define ILpProofreadProject_AddRef(This) \
+    ((This)->lpVtbl->AddRef(This))
+#define ILpProofreadProject_Release(This) \
+    ((This)->lpVtbl->Release(This))
+#define ILpProofreadProject_get_comment(This, out_comment) \
+    ((This)->lpVtbl->get_comment(This, out_comment))
+#define ILpProofreadProject_set_comment(This, comment) \
+    ((This)->lpVtbl->set_comment(This, comment))
+#define ILpProofreadProject_category_count(This) \
+    ((This)->lpVtbl->category_count(This))
+#define ILpProofreadProject_get_category(This, index, out_name) \
+    ((This)->lpVtbl->get_category(This, index, out_name))
+#define ILpProofreadProject_add_category(This, name, out_index) \
+    ((This)->lpVtbl->add_category(This, name, out_index))
+#define ILpProofreadProject_rename_category(This, index, name) \
+    ((This)->lpVtbl->rename_category(This, index, name))
+#define ILpProofreadProject_remove_category(This, index) \
+    ((This)->lpVtbl->remove_category(This, index))
+#define ILpProofreadProject_clear_categories(This) \
+    ((This)->lpVtbl->clear_categories(This))
+#define ILpProofreadProject_page_count(This) \
+    ((This)->lpVtbl->page_count(This))
+#define ILpProofreadProject_rename_page(This, index, name) \
+    ((This)->lpVtbl->rename_page(This, index, name))
+#define ILpProofreadProject_remove_page(This, index) \
+    ((This)->lpVtbl->remove_page(This, index))
+#define ILpProofreadProject_move_page(This, from_index, to_index) \
+    ((This)->lpVtbl->move_page(This, from_index, to_index))
+#define ILpProofreadProject_clear_pages(This) \
+    ((This)->lpVtbl->clear_pages(This))
+#define ILpProofreadProject_export_lp_text(This, out_text) \
+    ((This)->lpVtbl->export_lp_text(This, out_text))
+#define ILpProofreadProject_export_lp_file(This, path) \
+    ((This)->lpVtbl->export_lp_file(This, path))
+#define ILpProofreadProject_export_json(This, out_json) \
+    ((This)->lpVtbl->export_json(This, out_json))
+#define ILpProofreadProject_save_json_file(This, path) \
+    ((This)->lpVtbl->save_json_file(This, path))
+#define ILpProofreadProject_is_proofread_mode(This) \
+    ((This)->lpVtbl->is_proofread_mode(This))
+#define ILpProofreadProject_enable_proofread_mode(This) \
+    ((This)->lpVtbl->enable_proofread_mode(This))
+#define ILpProofreadProject_get_page(This, index, out_page) \
+    ((This)->lpVtbl->get_page(This, index, out_page))
+#define ILpProofreadProject_find_page_by_name(This, name, out_page) \
+    ((This)->lpVtbl->find_page_by_name(This, name, out_page))
+#define ILpProofreadProject_add_page(This, name, out_page) \
+    ((This)->lpVtbl->add_page(This, name, out_page))
+#define ILpProofreadProject_insert_page(This, index, name, out_page) \
+    ((This)->lpVtbl->insert_page(This, index, name, out_page))
+
 #endif
 
 #ifdef __cplusplus
@@ -419,6 +940,12 @@ LP_API HRESULT LP_CALL lp_project_import_lp_text(LpStrSlice text, ILpProject **o
 LP_API HRESULT LP_CALL lp_project_import_lp_file(LpStrSlice path, ILpProject **out_project);
 LP_API HRESULT LP_CALL lp_project_load_json(LpStrSlice json_text, ILpProject **out_project);
 LP_API HRESULT LP_CALL lp_project_load_json_file(LpStrSlice path, ILpProject **out_project);
+
+LP_API HRESULT LP_CALL lp_proofread_project_create(ILpProofreadProject **out_project);
+LP_API HRESULT LP_CALL lp_proofread_project_import_lp_text(LpStrSlice text, ILpProofreadProject **out_project);
+LP_API HRESULT LP_CALL lp_proofread_project_import_lp_file(LpStrSlice path, ILpProofreadProject **out_project);
+LP_API HRESULT LP_CALL lp_proofread_project_load_json(LpStrSlice json_text, ILpProofreadProject **out_project);
+LP_API HRESULT LP_CALL lp_proofread_project_load_json_file(LpStrSlice path, ILpProofreadProject **out_project);
 
 #ifdef __cplusplus
 }

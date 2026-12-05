@@ -22,6 +22,8 @@ typedef NS_ERROR_ENUM(LPErrorDomain, LPErrorCode) {
     LPErrorIO NS_SWIFT_NAME(io) = 6,
     LPErrorNullPointer = 7,
     LPErrorFailed = 8,
+    LPErrorProofreadModeActive = 9,
+    LPErrorProofreadModeInactive = 10,
 };
 
 NS_ASSUME_NONNULL_END

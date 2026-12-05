@@ -5,6 +5,9 @@
 #import <LabelPlusSDK/LPError.h>
 #import <LabelPlusSDK/LPLabel.h>
 #import <LabelPlusSDK/LPPage.h>
+#import <LabelPlusSDK/LPTranslationLabel.h>
+#import <LabelPlusSDK/LPProofreadLabel.h>
+#import <LabelPlusSDK/LPProofreadPage.h>
 
 #include <labelplus_sdk.h>
 
@@ -137,6 +140,18 @@ static inline BOOL LPCheckHResult(HRESULT hr, NSError * _Nullable * _Nullable ou
 
 @interface LPPage (LPInternal)
 - (instancetype)initWithRawPage:(ILpPage *)raw;
+@end
+
+@interface LPTranslationLabel (LPInternal)
+- (instancetype)initWithRawTranslationLabel:(ILpTranslationLabel *)raw;
+@end
+
+@interface LPProofreadLabel (LPInternal)
+- (instancetype)initWithRawProofreadLabel:(ILpProofreadLabel *)raw;
+@end
+
+@interface LPProofreadPage (LPInternal)
+- (instancetype)initWithRawProofreadPage:(ILpProofreadPage *)raw;
 @end
 
 NS_ASSUME_NONNULL_END

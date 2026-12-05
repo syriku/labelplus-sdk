@@ -61,6 +61,10 @@ for arch in "${CORE_ARCHS[@]}"; do
         "$SOURCES_DIR/LPLabel.mm" \
         "$SOURCES_DIR/LPPage.mm" \
         "$SOURCES_DIR/LPProject.mm" \
+        "$SOURCES_DIR/LPTranslationLabel.mm" \
+        "$SOURCES_DIR/LPProofreadLabel.mm" \
+        "$SOURCES_DIR/LPProofreadPage.mm" \
+        "$SOURCES_DIR/LPProofreadProject.mm" \
         "$CORE_LIB" \
         -framework Foundation \
         -o "$OUT_SLICE"

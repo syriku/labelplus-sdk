@@ -35,6 +35,14 @@ NSError *LPErrorFromHResult(HRESULT hr) {
             code = LPErrorFailed;
             description = @"Operation failed.";
             break;
+        case LP_E_PROOFREAD_MODE_ACTIVE:
+            code = LPErrorProofreadModeActive;
+            description = @"Translation edits are locked in proofread mode.";
+            break;
+        case LP_E_PROOFREAD_MODE_INACTIVE:
+            code = LPErrorProofreadModeInactive;
+            description = @"Enable proofread mode before editing proofread labels.";
+            break;
         default:
             break;
     }
