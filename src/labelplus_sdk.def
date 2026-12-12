@@ -1,0 +1,13 @@
+LIBRARY labelplus_sdk
+EXPORTS
+    lp_project_create
+    lp_project_import_lp_file
+    lp_project_import_lp_text
+    lp_project_load_json
+    lp_project_load_json_file
+    lp_proofread_project_create
+    lp_proofread_project_import_lp_file
+    lp_proofread_project_import_lp_text
+    lp_proofread_project_load_json
+    lp_proofread_project_load_json_file
+    lp_string_create

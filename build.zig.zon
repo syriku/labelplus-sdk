@@ -1,0 +1,13 @@
+.{
+    .name = .labelplus_sdk,
+    .fingerprint = 0xb618f9dfd90d8b50,
+    .version = "0.1.0",
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .zig_com_sdk = .{
+            .url = "git+https://github.com/syriku/zig-com-sdk.git#d9a157660ca3d6715b851069ddccfb98b0ece840",
+            .hash = "zig_com_sdk-0.0.0-ouyWEEsMAgCjj_Icfd3_b8nSKsjQzlvJ8T2UforDCuaA",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "include", "tests", "LICENSE", "THIRD_PARTY_LICENSES.md" },
+}
