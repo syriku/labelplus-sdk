@@ -18,6 +18,8 @@ struct Version {
 #[derive(Serialize, Deserialize)]
 struct JsonProject {
     schema_version: u32,
+    #[serde(default)]
+    name: String,
     #[serde(default = "default_lp_version")]
     lp_version: (u32, u32),
     #[serde(default)]
@@ -117,6 +119,7 @@ pub fn from_json_str(input: &str) -> Result<ProofreadProjectData, LpFormatError>
         pages.push(shared(page));
     }
     Ok(ProofreadProjectData {
+        name: doc.name,
         lp_version: doc.lp_version,
         categories: doc.categories,
         comment: doc.comment,
@@ -166,6 +169,7 @@ pub fn to_json_string(project: &ProofreadProjectData) -> Result<String, LpFormat
     }
     Ok(serde_json::to_string_pretty(&JsonProject {
         schema_version: PROOFREAD_JSON_SCHEMA_VERSION,
+        name: project.name.clone(),
         lp_version: project.lp_version,
         categories: project.categories.clone(),
         comment: project.comment.clone(),
@@ -202,6 +206,7 @@ pub fn parse_lp_text(input: &str) -> Result<ProofreadProjectData, LpFormatError>
         })
         .collect();
     Ok(ProofreadProjectData {
+        name: String::new(),
         lp_version: legacy.lp_version,
         categories: legacy.categories,
         comment: legacy.comment,

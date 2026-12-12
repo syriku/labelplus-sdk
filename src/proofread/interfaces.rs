@@ -102,4 +102,7 @@ pub unsafe trait ILpProofreadProject: ILpProjectBase {
         name: LpStrSlice,
         out_page: *mut Option<ILpProofreadPage>,
     ) -> HRESULT;
+
+    pub fn get_name(&self, out_name: *mut Option<ILpString>) -> HRESULT;
+    pub fn set_name(&self, name: LpStrSlice) -> HRESULT;
 }

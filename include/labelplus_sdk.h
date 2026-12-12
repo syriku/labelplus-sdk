@@ -353,6 +353,8 @@ struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c7200a") ILpProofreadProject 
     virtual HRESULT LP_CALL find_page_by_name(LpStrSlice name, ILpProofreadPage **out_page) = 0;
     virtual HRESULT LP_CALL add_page(LpStrSlice name, ILpProofreadPage **out_page) = 0;
     virtual HRESULT LP_CALL insert_page(uint32_t index, LpStrSlice name, ILpProofreadPage **out_page) = 0;
+    virtual HRESULT LP_CALL get_name(ILpString **out_name) = 0;
+    virtual HRESULT LP_CALL set_name(LpStrSlice name) = 0;
 };
 
 #else
@@ -653,6 +655,8 @@ typedef struct ILpProofreadProjectVtbl {
         uint32_t index,
         LpStrSlice name,
         ILpProofreadPage **out_page);
+    HRESULT (LP_CALL *get_name)(ILpProofreadProject *This, ILpString **out_name);
+    HRESULT (LP_CALL *set_name)(ILpProofreadProject *This, LpStrSlice name);
 } ILpProofreadProjectVtbl;
 
 struct ILpProofreadProject {
@@ -927,6 +931,10 @@ struct ILpProofreadProject {
     ((This)->lpVtbl->add_page(This, name, out_page))
 #define ILpProofreadProject_insert_page(This, index, name, out_page) \
     ((This)->lpVtbl->insert_page(This, index, name, out_page))
+#define ILpProofreadProject_get_name(This, out_name) \
+    ((This)->lpVtbl->get_name(This, out_name))
+#define ILpProofreadProject_set_name(This, name) \
+    ((This)->lpVtbl->set_name(This, name))
 
 #endif
 

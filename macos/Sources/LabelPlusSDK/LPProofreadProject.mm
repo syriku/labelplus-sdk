@@ -93,6 +93,14 @@
     return LPCheckHResult(_raw->enable_proofread_mode(), error);
 }
 
+- (NSString *)name {
+    lp_detail::ComPtr<ILpString> name;
+    if (FAILED(_raw->get_name(name.put()))) {
+        return @"";
+    }
+    return lp_detail::NSStringFromLpString(name.get());
+}
+
 - (NSString *)comment {
     lp_detail::ComPtr<ILpString> comment;
     if (FAILED(_raw->get_comment(comment.put()))) {
@@ -107,6 +115,14 @@
 
 - (uint32_t)pageCount {
     return _raw->page_count();
+}
+
+- (BOOL)setName:(NSString *)name error:(NSError * _Nullable * _Nullable)error {
+    lp_detail::ScopedUtf8Slice utf8(name);
+    if (!utf8.valid) {
+        return LPCheckHResult(E_INVALIDARG, error);
+    }
+    return LPCheckHResult(_raw->set_name(utf8.slice), error);
 }
 
 - (BOOL)setComment:(NSString *)comment error:(NSError * _Nullable * _Nullable)error {

@@ -250,6 +250,19 @@ int main(void) {
   - `LP_E_FORMAT`（`0x80041001`）：LabelPlus 文本或 JSON 格式非法
   - `LP_E_IO`（`0x80041002`）：文件读写 I/O 错误
 
+### 2.7 校对项目名称
+
+通过 `lp_proofread_project_create` 创建的校对项目可在翻译和校对模式下读写名称。
+C++ 使用 `ILpProofreadProject::get_name` 和 `set_name`，C 使用
+`ILpProofreadProject_get_name` 和 `ILpProofreadProject_set_name`。
+名称保留空白和内嵌零字节，传入空字符串即可清空。改名不会影响之前取得的 `ILpString`。
+
+名称保存在 schema 2 JSON 的顶层 `name` 字符串中。新建项目、导入 TXT 或读取缺少该字段的旧版
+schema 2 项目时，名称默认为空字符串。TXT 和 schema 1 JSON 均不保存项目名称。
+
+这两个方法追加在 `ILpProofreadProject` 虚表末尾，IID 沿用原值。
+调用新方法时需配套更新运行库。普通项目 `ILpProject` 和共用接口 `ILpProjectBase` 的 ABI 保持不变。
+
 ---
 
 ## 3. Swift / Objective-C 集成指南（macOS 专用）
@@ -322,6 +335,9 @@ macOS 封装层位于 [`macos/`](macos/)，将底层 COM 接口包装为原生 F
 产物输出在 `macos/Artifacts/LabelPlusSDK.xcframework`。在 Xcode 中将其拖入目标的 **General → Frameworks, Libraries, and Embedded Content**，并将 Embed 模式设为 **Embed & Sign**。
 
 ### 3.3 Swift 使用示例
+
+校对项目使用 `LPProofreadProject`，可通过 `project.name` 读取名称，调用 `try project.setName("第一卷")` 修改名称。
+下例展示普通项目的编辑流程。
 
 ```swift
 import Foundation

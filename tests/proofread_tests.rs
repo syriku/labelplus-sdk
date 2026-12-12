@@ -1,5 +1,6 @@
 use labelplus_sdk::*;
 use serde_json::{Value, json};
+use std::mem::offset_of;
 use std::ptr::null_mut;
 use windows_core::{HRESULT, Interface};
 
@@ -367,6 +368,7 @@ fn lp_exports_the_active_layer_and_numbers_visible_labels_in_order() {
     let project = import_proofread_lp_text(input).unwrap();
     unsafe {
         assert!(!project.is_proofread_mode());
+        assert_eq!(project.set_name("project".into()), S_OK);
         let page = output(|out| project.get_page(0, out));
         assert_eq!(page.translation_label_count(), 2);
         assert_eq!(page.proofread_label_count(), 0);
@@ -403,6 +405,8 @@ fn ffi_factories_import_and_load_memory_and_files() {
     unsafe {
         assert_eq!(lp_proofread_project_create(null_mut()), E_POINTER);
         let project = output(|out| lp_proofread_project_create(out));
+        let name = " 校对\0一 ";
+        assert_eq!(project.set_name(name.into()), S_OK);
         let page = add_page(&project);
         add_translation(&page, "ffi");
         assert_eq!(project.enable_proofread_mode(), S_OK);
@@ -417,6 +421,7 @@ fn ffi_factories_import_and_load_memory_and_files() {
             output(|out| lp_proofread_project_import_lp_file(lp_path, out)),
         ] {
             assert!(!imported.is_proofread_mode());
+            assert_eq!(text(|out| imported.get_name(out)), "");
             assert_eq!(text(|out| imported.export_lp_text(out)), lp);
         }
         for loaded in [
@@ -424,6 +429,7 @@ fn ffi_factories_import_and_load_memory_and_files() {
             output(|out| lp_proofread_project_load_json_file(json_path, out)),
         ] {
             assert!(loaded.is_proofread_mode());
+            assert_eq!(text(|out| loaded.get_name(out)), name);
             assert_eq!(document(&loaded), document(&project));
         }
         let mut out = None;
@@ -443,4 +449,65 @@ fn ffi_factories_import_and_load_memory_and_files() {
     std::fs::remove_file(lp_path).unwrap();
     std::fs::remove_file(json_path).unwrap();
     std::fs::remove_dir(dir).unwrap();
+}
+
+//======================================================================================================================
+// Project names in the v2 interface and JSON format
+//======================================================================================================================
+#[test]
+fn project_name_methods_follow_the_existing_vtable_slots() {
+    type Vtable = <ILpProofreadProject as Interface>::Vtable;
+    let slot = size_of::<extern "system" fn()>();
+    let base_size = size_of::<<ILpProjectBase as Interface>::Vtable>();
+    assert_eq!(base_size, 20 * slot);
+    assert_eq!(size_of::<<ILpProject as Interface>::Vtable>(), 24 * slot);
+    assert_eq!(offset_of!(Vtable, get_name), 26 * slot);
+    assert_eq!(offset_of!(Vtable, set_name), 27 * slot);
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+#[test]
+fn project_name_preserves_utf8_and_returns_an_independent_string() {
+    unsafe {
+        let project = create_proofread_project();
+        assert_eq!(project.get_name(null_mut()), E_POINTER);
+        assert_eq!(text(|out| project.get_name(out)), "");
+        let name = " 项目\0一 ";
+        assert_eq!(project.set_name(name.into()), S_OK);
+        let invalid = LpStrSlice {
+            ptr: b"\xff".as_ptr(),
+            len: 1,
+        };
+        assert_eq!(project.set_name(invalid), E_INVALIDARG);
+        let missing = LpStrSlice {
+            ptr: std::ptr::null(),
+            len: 1,
+        };
+        assert_eq!(project.set_name(missing), E_POINTER);
+        assert_eq!(document(&project)["name"], name);
+        let saved = output(|out| project.get_name(out));
+        assert_eq!(project.enable_proofread_mode(), S_OK);
+        assert_eq!(project.set_name(LpStrSlice::empty()), S_OK);
+        assert_eq!(text(|out| project.get_name(out)), "");
+        assert_eq!(saved.to_rust_string(), name);
+    }
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+#[test]
+fn json_project_name_is_optional_and_only_used_in_schema_two() {
+    let old = load_proofread_json(r#"{"schema_version":2}"#).unwrap();
+    assert_eq!(document(&old)["name"], "");
+    for invalid in [json!(null), json!([65]), json!(42)] {
+        let doc = json!({"schema_version": 2, "name": invalid}).to_string();
+        let mut project = None;
+        let hr = unsafe { lp_proofread_project_load_json(doc.as_str().into(), &mut project) };
+        assert_eq!(hr, LP_E_FORMAT);
+        assert!(project.is_none());
+    }
+
+    let legacy = load_json(r#"{"schema_version":1,"name":"ignored"}"#).unwrap();
+    let json = text(|out| unsafe { legacy.export_json(out) });
+    let doc: Value = serde_json::from_str(&json).unwrap();
+    assert!(doc.get("name").is_none());
 }

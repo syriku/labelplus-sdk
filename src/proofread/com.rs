@@ -780,4 +780,18 @@ impl ILpProofreadProject_Impl for LpProofreadProject_Impl {
     ) -> HRESULT {
         unsafe { self.insert(Some(index), name, out) }
     }
+
+    unsafe fn get_name(&self, out_name: *mut Option<ILpString>) -> HRESULT {
+        let name = read(&self.data).name.clone();
+        unsafe { write_out(out_name, LpString::new(name)) }
+    }
+
+    unsafe fn set_name(&self, name: LpStrSlice) -> HRESULT {
+        let name = match unsafe { name.as_str() } {
+            Ok(s) => s,
+            Err(hr) => return hr,
+        };
+        name.clone_into(&mut write(&self.data).name);
+        S_OK
+    }
 }

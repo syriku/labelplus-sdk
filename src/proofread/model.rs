@@ -82,6 +82,7 @@ impl ProofreadPageData {
 
 #[derive(Debug)]
 pub struct ProofreadProjectData {
+    pub name: String,
     pub lp_version: (u32, u32),
     pub categories: Vec<String>,
     pub comment: String,
@@ -92,6 +93,7 @@ impl Default for ProofreadProjectData {
     fn default() -> Self {
         let legacy = ProjectData::new();
         Self {
+            name: String::new(),
             lp_version: legacy.lp_version,
             categories: legacy.categories,
             comment: legacy.comment,

@@ -30,6 +30,7 @@ NS_SWIFT_SENDABLE
     NS_DESIGNATED_INITIALIZER
     NS_SWIFT_NAME(init(jsonFileAtPath:));
 
+@property (nonatomic, copy, readonly) NSString *name;
 @property (nonatomic, copy, readonly) NSString *comment;
 @property (nonatomic, readonly) uint32_t categoryCount;
 @property (nonatomic, readonly) uint32_t pageCount;
@@ -38,6 +39,10 @@ NS_SWIFT_SENDABLE
 
 - (BOOL)enableProofreadModeAndReturnError:(NSError * _Nullable * _Nullable)error
     NS_SWIFT_NAME(enableProofreadMode());
+
+- (BOOL)setName:(NSString *)name
+          error:(NSError * _Nullable * _Nullable)error
+    NS_SWIFT_NAME(setName(_:));
 
 - (BOOL)setComment:(NSString *)comment
              error:(NSError * _Nullable * _Nullable)error
