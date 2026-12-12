@@ -1,7 +1,7 @@
 # labelplus-sdk
 
 用 Zig 实现的 LabelPlus 项目读写与编辑库。公共接口以 [labelplus_sdk.h](include/labelplus_sdk.h) 为准。
-头文件沿用 Rust 版 `1c04895`，包含 11 个 C 入口和 10 个 COM 风格接口。C 可用 `lpVtbl` 或头文件宏，
+头文件基于 Rust 版 `1c04895`，包含 11 个 C 入口和 10 个 COM 风格接口。C 可用 `lpVtbl` 或头文件宏，
 C++ 可直接调用虚方法。创建对象无需注册 COM 服务器。
 
 ## 构建
@@ -38,10 +38,14 @@ Win32 使用 `LP_CALL` 指定的 `__stdcall`，DLL 导出名保持为无修饰�
 | 入口前缀 | 项目 JSON | TXT 导出规则 |
 | --- | --- | --- |
 | `lp_project_` | schema 1，省略版本时默认 1 | 已确认的标记使用校对文本，其余使用译文 |
-| `lp_proofread_project_` | schema 2，保存翻译层、校对层及来源关系 | 校对模式下导出未删除的校对标记，其余时间导出翻译层 |
+| `lp_proofread_project_` | schema 2，保存项目名称、翻译层、校对层及来源关系 | 校对模式下导出未删除的校对标记，其余时间导出翻译层 |
 
 两个入口均可导入 LabelPlus TXT。TXT 使用从 1 开始的类别编号和四位小数坐标。
 完整编辑状态应保存在对应版本的 JSON 中。跨版本加载 JSON 返回 `LP_E_FORMAT`。
+
+增强项目通过 `ILpProofreadProject` 末尾新增的 `get_name` 和 `set_name` 读写项目名称。
+名称由调用方决定，保存在 schema 2 的顶层 `name` 字符串中。新建项目、导入 TXT 或加载缺少该字段的旧项目时，
+名称默认为空字符串。TXT 不包含项目名称。普通项目和共用的 `ILpProjectBase` 保持原有 ABI。
 
 增强项目调用 `enable_proofread_mode` 后，已有翻译句柄仍可读取，写入返回
 `LP_E_PROOFREAD_MODE_ACTIVE`。重复启用会保留现有校对结果。有翻译来源的校对标记可删除和恢复，
@@ -68,6 +72,7 @@ Win32 使用 `LP_CALL` 指定的 `__stdcall`，DLL 导出名保持为无修饰�
 
 要与原版逐字节比较，可给 [compare.py](tests/compare.py) 传入同架构的两个动态库路径。
 脚本使用 Python 3.9+ 标准库，比较返回码、TXT 和 JSON，并让两个库交叉读取导出文件。
+比较 schema 2 时，脚本会在原版的预期输出中补上默认的空名称。
 `--wide` 会加入随机坐标和舍入边界用例。
 
 ```powershell

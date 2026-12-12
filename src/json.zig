@@ -186,6 +186,7 @@ const V1 = struct {
 //----------------------------------------------------------------------------------------------------------------------
 const V2 = struct {
     schema_version: Index,
+    name: Text = .{ .value = "" },
     lp_version: Version = default_version,
     categories: []Text = &.{},
     comment: Text = .{ .value = "" },
@@ -251,7 +252,10 @@ fn readProject(comptime File: type, allocator: Allocator, input: []const u8) !*m
     project.lp_version = .{ doc.lp_version[0].value, doc.lp_version[1].value };
     for (doc.categories) |category| try project.addCategory(category.value);
     project.comment = try allocator.dupe(u8, doc.comment.value);
-    if (File == V2) project.proofread_mode = doc.proofread_mode;
+    if (File == V2) {
+        project.name = try allocator.dupe(u8, doc.name.value);
+        project.proofread_mode = doc.proofread_mode;
+    }
 
     for (doc.pages) |entry| {
         const page = try project.addPage(entry.name.value);
@@ -320,7 +324,10 @@ fn writeProject(comptime File: type, allocator: Allocator, project: *const model
         .comment = .{ .value = project.comment },
         .pages = try temp.alloc(File.Page, project.pages.items.len),
     };
-    if (File == V2) doc.proofread_mode = project.proofread_mode;
+    if (File == V2) {
+        doc.name = .{ .value = project.name };
+        doc.proofread_mode = project.proofread_mode;
+    }
     for (doc.categories, project.categories.items) |*out, category| out.* = .{ .value = category };
     for (doc.pages, project.pages.items) |*out, page| {
         out.* = .{ .name = .{ .value = page.name } };
@@ -418,6 +425,7 @@ test "positional records obey required fields, defaults and schema-specific rest
 
     const version = try parse(testing.allocator, "[2]", true);
     defer version.release();
+    try testing.expectEqualStrings("", version.name);
     const enhanced = try parse(testing.allocator,
         \\{"schema_version":2,"pages":[["a",false,[[1,2,0,"source"]]]]}
     , true);
@@ -442,7 +450,7 @@ test "positional records obey required fields, defaults and schema-specific rest
 //----------------------------------------------------------------------------------------------------------------------
 test "v1 defaults, UTF-8, unknown fields, and coordinate spelling" {
     const input =
-        \\{"lp_version":[3,4],"categories":[" A ","框内"],"comment":"x\u0000y","unknown":{"foo":1},
+        \\{"lp_version":[3,4],"categories":[" A ","框内"],"comment":"x\u0000y","name":"ignored","unknown":{"foo":1},
         \\ "pages":[{"name":"a.png","labels":[
         \\   {"x":1,"y":-0.0,"category_index":0},
         \\   {"x":1e-6,"y":1e16,"category_index":1,"translation":"abc","proofread_text":"校对",
@@ -452,6 +460,7 @@ test "v1 defaults, UTF-8, unknown fields, and coordinate spelling" {
     const project = try parse(testing.allocator, "\u{feff}" ++ input, false);
     defer project.release();
     try testing.expectEqualStrings(" A ", project.categories.items[0]);
+    try testing.expectEqualStrings("", project.name);
     try testing.expectEqualStrings("x\x00y", project.comment);
     try testing.expectEqual([2]u32{ 3, 4 }, project.lp_version);
     const labels = project.pages.items[0].labels.items;
@@ -461,6 +470,7 @@ test "v1 defaults, UTF-8, unknown fields, and coordinate spelling" {
     const bytes = try serialize(testing.allocator, project, false);
     defer testing.allocator.free(bytes);
     try testing.expect(std.mem.startsWith(u8, bytes, "{\n  \"schema_version\": 1,"));
+    try testing.expect(std.mem.find(u8, bytes, "\n  \"name\":") == null);
     try testing.expect(std.mem.find(u8, bytes, "\"x\": 1.0") != null);
     try testing.expect(std.mem.find(u8, bytes, "\"y\": -0.0") != null);
     try testing.expect(std.mem.find(u8, bytes, "\"x\": 1e-6") != null);
@@ -526,6 +536,8 @@ test "reject malformed fields, unsupported schemas and invalid origins" {
         "{}",
         "{\"schema_version\":1}",
         "{\"schema_version\":\"2\"}",
+        "{\"schema_version\":2,\"name\":null}",
+        "{\"schema_version\":2,\"name\":[65]}",
         "{\"schema_version\":2,\"schema_version\":2}",
         prefix ++ item ++ "," ++ item ++ "]}]}",
         prefix ++ "{\"x\":0,\"y\":1,\"category_index\":0,\"text\":\"\",\"deleted\":true}]}]}",
@@ -550,7 +562,7 @@ test "reject malformed fields, unsupported schemas and invalid origins" {
 //----------------------------------------------------------------------------------------------------------------------
 fn roundTrip(allocator: Allocator) !void {
     const input =
-        \\{"schema_version":2,"proofread_mode":true,"comment":"note","categories":["x"],
+        \\{"schema_version":2,"name":"项目\u0000A","proofread_mode":true,"comment":"note","categories":["x"],
         \\ "pages":[{"name":"a","translation_labels":[{"x":0,"y":0,"category_index":0,"text":"A"}]}]}
     ;
     const project = try parse(allocator, input, true);
@@ -559,6 +571,7 @@ fn roundTrip(allocator: Allocator) !void {
     defer allocator.free(bytes);
     const restored = try parse(allocator, bytes, true);
     defer restored.release();
+    try testing.expectEqualStrings("项目\x00A", restored.name);
     const page = restored.pages.items[0];
     try testing.expect(page.proofread_initialized);
     try testing.expect(page.proofread_labels.items[0].origin == page.labels.items[0]);

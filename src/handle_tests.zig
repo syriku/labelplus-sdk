@@ -35,6 +35,11 @@ fn exerciseHandles(allocator: std.mem.Allocator) !void {
     const base = try root.queryInterface(abi.ILpProjectBase);
     defer base.release();
 
+    try com.check(root.call(.set_name, .{slice("project")}));
+    var name_ptr: ?*String.Raw = null;
+    try com.check(root.call(.get_name, .{&name_ptr}));
+    String.fromRawTyped(name_ptr.?).release();
+
     var page_ptr: ?*Page.Raw = null;
     com.check(root.call(.add_page, .{ slice("a.png"), &page_ptr })) catch |err| {
         try expect(page_ptr == null);

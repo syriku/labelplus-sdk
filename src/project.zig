@@ -62,6 +62,20 @@ pub fn Handle(comptime enhanced: bool) type {
             return com.S_OK;
         }
 
+        pub fn get_name(self: *Self, out: StringOut) HR {
+            self.data.lock();
+            defer self.data.unlock();
+            return common.String.copy(self.data.allocator, out, self.data.name);
+        }
+
+        pub fn set_name(self: *Self, name: Slice) HR {
+            const bytes = name.bytes() catch |err| return common.status(err);
+            self.data.lock();
+            defer self.data.unlock();
+            model.replace(self.data.allocator, &self.data.name, bytes) catch return com.E_OUTOFMEMORY;
+            return com.S_OK;
+        }
+
         pub fn get_comment(self: *Self, out: StringOut) HR {
             self.data.lock();
             defer self.data.unlock();

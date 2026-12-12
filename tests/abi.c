@@ -118,6 +118,8 @@ static void factory_errors(LpStrSlice missing) {
 // Project v1, including the independent ILpProjectBase vtable
 //======================================================================================================================
 static void legacy_base(ILpProject *project, LpStrSlice path) {
+    CHECK(sizeof(ILpProjectVtbl) == 24 * sizeof(project->lpVtbl->Release));
+    CHECK(sizeof(ILpProjectBaseVtbl) == 20 * sizeof(project->lpVtbl->Release));
     void *raw = NULL;
     OK(ILpProject_QueryInterface(project, &IID_ILpProjectBase, &raw));
     ILpProjectBase *base = raw;
@@ -326,6 +328,8 @@ static void proofread_roundtrip(ILpProofreadProject *project, LpStrSlice path) {
     OK(lp_proofread_project_import_lp_text(bytes(lp), &copy));
     check_and_release(lp, expected);
     CHECK(!ILpProofreadProject_is_proofread_mode(copy));
+    OK(ILpProofreadProject_get_name(copy, &s));
+    check_and_release(s, STR(""));
     OK(ILpProofreadProject_export_lp_text(copy, &s));
     check_and_release(s, expected);
     ILpProofreadProject_Release(copy);
@@ -339,11 +343,18 @@ static void proofread_roundtrip(ILpProofreadProject *project, LpStrSlice path) {
     check_file(path, bytes(json));
     OK(lp_proofread_project_load_json(bytes(json), &copy));
     ILpString_Release(json);
+    OK(ILpProofreadProject_get_name(copy, &s));
+    check_and_release(s, STR(" 项目\0一 "));
     OK(ILpProofreadProject_export_lp_text(copy, &s));
     check_and_release(s, expected);
     ILpProofreadProject_Release(copy);
     OK(lp_proofread_project_load_json_file(path, &copy));
     CHECK(ILpProofreadProject_is_proofread_mode(copy));
+    OK(ILpProofreadProject_get_name(copy, &s));
+    check_and_release(s, STR(" 项目\0一 "));
+    OK(ILpProofreadProject_set_name(copy, STR("")));
+    OK(ILpProofreadProject_get_name(copy, &s));
+    check_and_release(s, STR(""));
     ILpProofreadPage *page;
     ILpProofreadLabel *label;
     ILpTranslationLabel *origin;
@@ -384,12 +395,17 @@ static void proofread_test(LpStrSlice path) {
     HR(ILpProofreadProject_get_page(project, 0, NULL), E_POINTER);
     HR(ILpProofreadProject_get_category(project, 2, NULL), E_POINTER);
     HR(ILpProofreadProject_find_page_by_name(project, STR("missing"), NULL), E_POINTER);
+    ILpString *s;
+    HR(ILpProofreadProject_get_name(project, NULL), E_POINTER);
+    OK(ILpProofreadProject_get_name(project, &s));
+    check_and_release(s, STR(""));
+    OK(ILpProofreadProject_set_name(project, STR(" 项目\0一 ")));
+    HR(ILpProofreadProject_set_name(project, STR("\xff")), E_INVALIDARG);
     OK(ILpProofreadProject_set_comment(project, STR("note")));
     OK(ILpProofreadProject_add_category(project, STR("C"), NULL));
     CHECK(ILpProofreadProject_category_count(project) == 3);
     OK(ILpProofreadProject_rename_category(project, 2, STR("B")));
     ILpProofreadPage *page, *other;
-    ILpString *s;
     OK(ILpProofreadProject_get_comment(project, &s));
     check_and_release(s, STR("note"));
     OK(ILpProofreadProject_add_page(project, STR("draft"), &page));
@@ -523,6 +539,9 @@ static void inactive_labels(void) {
     ILpProofreadLabel *derived;
     ILpTranslationLabel *origin;
     OK(lp_proofread_project_load_json(doc, &project));
+    ILpString *name;
+    OK(ILpProofreadProject_get_name(project, &name));
+    check_and_release(name, STR(""));
     OK(ILpProofreadProject_get_page(project, 0, &page));
     OK(ILpProofreadPage_get_proofread_label(page, 0, &derived));
     HR(ILpProofreadLabel_set_position(derived, 1, 0), LP_E_PROOFREAD_MODE_INACTIVE);

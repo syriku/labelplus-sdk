@@ -236,9 +236,13 @@ def main():
             stats["both loaded"] += 1
             if left[1] != right[1]:
                 mismatch("TXT", context(left[1], right[1]))
-            if left[2] != right[2]:
-                same = json.loads(left[2]) == json.loads(right[2])
-                mismatch("JSON formatting" if same else "JSON values", context(left[2], right[2]))
+            expected = left[2]
+            if version == 2:
+                # The original SDK predates project names. These fixtures all have the default name.
+                expected = expected.replace(b'  "lp_version":', b'  "name": "",\n  "lp_version":', 1)
+            if expected != right[2]:
+                same = json.loads(expected) == json.loads(right[2])
+                mismatch("JSON formatting" if same else "JSON values", context(expected, right[2]))
         return left, right
 
     with tempfile.TemporaryDirectory(prefix="sdk-文件-") as tmp:

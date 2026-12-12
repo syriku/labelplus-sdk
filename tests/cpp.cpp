@@ -39,10 +39,15 @@ int main() {
 
     ILpProofreadProject *proof = nullptr;
     CHECK(lp_proofread_project_create(&proof) == S_OK);
+    CHECK(proof->set_name(text) == S_OK);
     ILpProofreadPage *other = nullptr;
     CHECK(proof->add_page(text, &other) == S_OK);
     CHECK(other->add_translation_label(0, 1, 0, text, nullptr) == S_OK);
     CHECK(proof->enable_proofread_mode() == S_OK);
+    CHECK(proof->get_name(&output) == S_OK);
+    CHECK(proof->set_name({ nullptr, 0 }) == S_OK);
+    CHECK(output->byte_len() == text.len && output->as_ptr()[3] == 'd');
+    CHECK(output->Release() == 0);
     CHECK(proof->page_count() == 1 && other->is_proofread_mode());
     ILpProofreadLabel *copy = nullptr;
     CHECK(other->get_proofread_label(0, &copy) == S_OK);

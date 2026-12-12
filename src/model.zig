@@ -187,6 +187,7 @@ pub const Project = struct {
     refs: RefCount = .{},
     mutex: std.Io.Mutex = .init,
     lp_version: [2]u32 = .{ 1, 0 },
+    name: []const u8 = "",
     categories: std.ArrayList([]const u8) = .empty,
     comment: []const u8 = "",
     pages: std.ArrayList(*Page) = .empty,
@@ -213,6 +214,7 @@ pub const Project = struct {
 
     pub fn release(self: *Project) void {
         if (!self.refs.release()) return;
+        self.allocator.free(self.name);
         self.allocator.free(self.comment);
         self.clearCategories();
         self.categories.deinit(self.allocator);

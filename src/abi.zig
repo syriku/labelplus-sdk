@@ -166,4 +166,6 @@ pub const ILpProofreadProject = com.Interface("8a6d3c14-9e7b-4f21-b4a2-6d91e3c72
     .find_page_by_name = fn (StrSlice, Out(ILpProofreadPage)) HResult,
     .add_page = fn (StrSlice, Out(ILpProofreadPage)) HResult,
     .insert_page = fn (u32, StrSlice, Out(ILpProofreadPage)) HResult,
+    .get_name = fn (Out(ILpString)) HResult,
+    .set_name = fn (StrSlice) HResult,
 });
