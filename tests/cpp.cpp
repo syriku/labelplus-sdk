@@ -79,7 +79,7 @@ int main() {
     CHECK(target->enable_proofread_mode() == S_OK);
     for (uint32_t i = 0; i < 2; ++i) {
         CHECK(proof->get_page(i, &other) == S_OK);
-        CHECK(target->import_page(other, i, LP_PAGE_IMPORT_STRICT, nullptr) == S_OK);
+        CHECK(target->import_page(other, i, LP_PAGE_IMPORT_STRICT, nullptr, 0, nullptr) == S_OK);
         CHECK(other->Release() == 0);
     }
     CHECK(proof->Release() == 0);
@@ -90,7 +90,7 @@ int main() {
     CHECK(other->Release() == 0);
     CHECK(target->get_page(1, &other) == S_OK);
     CHECK(other->translation_label_count() == 1 && other->proofread_label_count() == 0);
-    CHECK(target->import_page(other, 0, LP_PAGE_IMPORT_STRICT, nullptr) == E_ALREADY_EXISTS);
+    CHECK(target->import_page(other, 0, LP_PAGE_IMPORT_STRICT, nullptr, 0, nullptr) == E_ALREADY_EXISTS);
     CHECK(other->Release() == 0);
     CHECK(target->Release() == 0);
     return 0;

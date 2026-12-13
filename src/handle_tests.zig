@@ -142,7 +142,8 @@ fn importIntoProofreading(allocator: std.mem.Allocator, proofread: bool) !void {
 
     var ptr: ?*Page.Raw = null;
     const mode: abi.PageImportMode = if (proofread) .flatten_proofread else .strict;
-    com.check(target.call(.import_page, .{ source.raw, 0, mode, &ptr })) catch |err| {
+    const map = [_]u32{ 1, 0, 7, 3, 4, 5, 6, 2 };
+    com.check(target.call(.import_page, .{ source.raw, 0, mode, &map, map.len, &ptr })) catch |err| {
         try expect(ptr == null and data.proofread_mode);
         try expectEqual(0, data.pages.items.len);
         return err;
@@ -152,7 +153,12 @@ fn importIntoProofreading(allocator: std.mem.Allocator, proofread: bool) !void {
     try expect(imported.call(.is_proofread_mode, .{}));
     try expectEqual(common.mode_active, imported.call(.clear_translation_labels, .{}));
     try com.check(source.call(.set_name, .{slice("changed")}));
+    // Import again without a map to verify that neither source layer was modified.
+    try com.check(target.call(.import_page, .{ source.raw, 1, .strict, null, 0, null }));
+    const unmapped = data.pages.items[1];
+    try expectEqual(1, unmapped.labels.items[0].category_index);
     if (proofread) {
+        try expectEqual(7, unmapped.proofread_labels.items[0].category_index);
         try com.check(source.call(.clear_proofread_labels, .{}));
     } else {
         try com.check(source.call(.clear_translation_labels, .{}));
@@ -164,9 +170,13 @@ fn importIntoProofreading(allocator: std.mem.Allocator, proofread: bool) !void {
     const labels = copy.labels.items;
     const proofs = copy.proofread_labels.items;
     try expectEqual(2, labels.len);
+    for (labels) |label| try expectEqual(0, label.category_index);
     try std.testing.expectEqualStrings("a\x00b", labels[0].text);
     if (proofread) {
         try expectEqual(3, proofs.len);
+        try expectEqual(2, proofs[0].category_index);
+        try expectEqual(0, proofs[1].category_index);
+        try expectEqual(7, proofs[2].category_index);
         try expect(proofs[0].origin == labels[1]);
         try expect(proofs[0].proofread_confirmed and !proofs[0].deleted);
         try std.testing.expectEqualStrings("edited", proofs[0].text);
@@ -178,13 +188,14 @@ fn importIntoProofreading(allocator: std.mem.Allocator, proofread: bool) !void {
         try expectEqual(2, proofs.len);
         for (proofs, labels) |proof, label| {
             try expect(proof != label and proof.origin == label and !proof.proofread_confirmed);
+            try expectEqual(label.category_index, proof.category_index);
             try std.testing.expectEqualStrings(label.text, proof.text);
         }
     }
 }
 
 //----------------------------------------------------------------------------------------------------------------------
-test "imports into proofreading initialize or preserve origins atomically at every allocation failure" {
+test "imports into proofreading remap both layers and preserve origins atomically at every allocation failure" {
     inline for (.{ false, true }) |proofread| {
         try std.testing.checkAllAllocationFailures(
             std.testing.allocator,
@@ -204,27 +215,31 @@ test "translation imports honor final indices, reject duplicate names and apply 
     defer target.release();
     const first = try data.addPage("A.png");
     const last = try data.addPage("C.png");
-    try expectEqual(com.E_POINTER, target.call(.import_page, .{ null, 0, .strict, null }));
-    try expectEqual(common.mode_inactive, target.call(.import_page, .{ source.raw, 1, .strict, null }));
-    const out_of_bounds = target.call(.import_page, .{ source.raw, 3, .translation_only, null });
+    try expectEqual(com.E_POINTER, target.call(.import_page, .{ null, 0, .strict, null, 0, null }));
+    try expectEqual(com.E_POINTER, target.call(.import_page, .{ source.raw, 1, .translation_only, null, 1, null }));
+    try expectEqual(common.mode_inactive, target.call(.import_page, .{ source.raw, 1, .strict, null, 0, null }));
+    const out_of_bounds = target.call(.import_page, .{ source.raw, 3, .translation_only, null, 0, null });
     try expectEqual(common.bounds, out_of_bounds);
     try expectEqual(2, data.pages.items.len);
 
-    try com.check(target.call(.import_page, .{ source.raw, 1, .translation_only, null }));
+    // The edited proof's index equals the map length and must survive flattening unchanged.
+    const map = [_]u32{ 1, 0, 4, 3, 2, 5, 6 };
+    try com.check(target.call(.import_page, .{ source.raw, 1, .translation_only, &map, map.len, null }));
     const copy = data.pages.items[1];
     try expect(data.pages.items[0] == first and data.pages.items[2] == last);
     try expect(!copy.proofread_initialized and copy.proofread_labels.items.len == 0);
     try expectEqual(2, copy.labels.items.len);
+    try expectEqual(0, copy.labels.items[0].category_index);
     try std.testing.expectEqualStrings("a\x00b", copy.labels.items[0].text);
-    const duplicate = target.call(.import_page, .{ source.raw, 0, .translation_only, null });
+    const duplicate = target.call(.import_page, .{ source.raw, 0, .translation_only, null, 0, null });
     try expectEqual(common.already_exists, duplicate);
     try com.check(source.call(.set_name, .{slice("b.PNG")}));
-    const case_variant = target.call(.import_page, .{ source.raw, 3, .flatten_proofread, null });
+    const case_variant = target.call(.import_page, .{ source.raw, 3, .flatten_proofread, null, 0, null });
     try expectEqual(common.already_exists, case_variant);
     try expectEqual(3, data.pages.items.len);
 
     try com.check(source.call(.set_name, .{slice("D.png")}));
-    try com.check(target.call(.import_page, .{ source.raw, 3, .flatten_proofread, null }));
+    try com.check(target.call(.import_page, .{ source.raw, 3, .flatten_proofread, &map, map.len, null }));
     const flat = data.pages.items[3];
     try expect(!data.proofread_mode and !flat.proofread_initialized);
     try expectEqual(0, flat.proofread_labels.items.len);
@@ -233,12 +248,14 @@ test "translation imports honor final indices, reject duplicate names and apply 
     try std.testing.expectEqualStrings("edited", edited.text);
     try expect(edited.x == 0.75 and edited.y == 0.125 and edited.category_index == 7);
     try std.testing.expectEqualStrings("new", flat.labels.items[1].text);
+    try expectEqual(4, flat.labels.items[1].category_index);
 
     const translation = try importSource(std.testing.allocator, false);
     defer translation.release();
     try com.check(translation.call(.set_name, .{slice("E.png")}));
-    try com.check(target.call(.import_page, .{ translation.raw, 0, .flatten_proofread, null }));
+    try com.check(target.call(.import_page, .{ translation.raw, 0, .flatten_proofread, &map, 0, null }));
     try expectEqual(2, data.pages.items[0].labels.items.len);
+    try expectEqual(1, data.pages.items[0].labels.items[0].category_index);
     try expect(data.pages.items[1] == first);
 }
 

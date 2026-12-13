@@ -371,11 +371,15 @@ struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c7200a") ILpProofreadProject 
     virtual HRESULT LP_CALL get_name(ILpString **out_name) = 0;
     virtual HRESULT LP_CALL set_name(LpStrSlice name) = 0;
     /* Deep-copy at index (0..page_count). A name matching find_page_by_name returns E_ALREADY_EXISTS.
+       Both layers use category_map[i] for i < category_map_len and keep all other indices unchanged.
+       Pass NULL, 0 to keep every index. A nonzero length requires a non-NULL map (E_POINTER).
        out_page is optional. On success the caller owns the returned reference. */
     virtual HRESULT LP_CALL import_page(
         ILpProofreadPage *source_page,
         uint32_t index,
         LpPageImportMode mode,
+        const uint32_t *category_map,
+        size_t category_map_len,
         ILpProofreadPage **out_page) = 0;
 };
 
@@ -684,6 +688,8 @@ typedef struct ILpProofreadProjectVtbl {
         ILpProofreadPage *source_page,
         uint32_t index,
         LpPageImportMode mode,
+        const uint32_t *category_map,
+        size_t category_map_len,
         ILpProofreadPage **out_page);
 } ILpProofreadProjectVtbl;
 
@@ -963,8 +969,8 @@ struct ILpProofreadProject {
     ((This)->lpVtbl->get_name(This, out_name))
 #define ILpProofreadProject_set_name(This, name) \
     ((This)->lpVtbl->set_name(This, name))
-#define ILpProofreadProject_import_page(This, source_page, index, mode, out_page) \
-    ((This)->lpVtbl->import_page(This, source_page, index, mode, out_page))
+#define ILpProofreadProject_import_page(This, source_page, index, mode, category_map, category_map_len, out_page) \
+    ((This)->lpVtbl->import_page(This, source_page, index, mode, category_map, category_map_len, out_page))
 
 #endif
 

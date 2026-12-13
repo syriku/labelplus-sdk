@@ -603,18 +603,18 @@ typedef struct {
     }
 
 //----------------------------------------------------------------------------------------------------------------------
-#define FOREIGN_LABEL(prefix, type, owner) \
+#define FOREIGN_LABEL(prefix, type, owner, category) \
     FOREIGN_UNKNOWN(prefix, type, ILpLabelBase, owner) \
     static double LP_CALL prefix##_coord(type *self) { (void)self; return 0.25; } \
-    static uint32_t LP_CALL prefix##_category(type *self) { (void)self; return 1; } \
+    static uint32_t LP_CALL prefix##_category(type *self) { (void)self; return category; } \
     static HRESULT LP_CALL prefix##_text(type *self, ILpString **out) { \
         CHECK((owner)->refs > 1); \
         return lp_string_create(STR("a\0b"), out); \
     }
 
 //----------------------------------------------------------------------------------------------------------------------
-FOREIGN_LABEL(translation, ILpTranslationLabel, ((ForeignTranslation *)self)->identity)
-FOREIGN_LABEL(proof, ILpProofreadLabel, (ForeignProof *)self)
+FOREIGN_LABEL(translation, ILpTranslationLabel, ((ForeignTranslation *)self)->identity, 1)
+FOREIGN_LABEL(proof, ILpProofreadLabel, (ForeignProof *)self, 0)
 FOREIGN_UNKNOWN(page, ILpProofreadPage, ILpProofreadPage, (ForeignPage *)self)
 #undef FOREIGN_LABEL
 #undef FOREIGN_UNKNOWN
@@ -698,43 +698,63 @@ static void foreign_import_test(void) {
     };
     ForeignTranslation outsider = { { &translation_vtbl }, 1, &outsider };
     ForeignTranslation alias = { { &translation_vtbl }, 1, &src.translations[1] };
+    const uint32_t map[] = { 1, 0 };
     ILpProofreadProject *target;
     ILpProofreadPage *copy = NULL;
+    ILpTranslationLabel *translation;
+    ILpProofreadLabel *proof;
     OK(lp_proofread_project_create(&target));
     CHECK(sizeof(LpPageImportMode) == sizeof(uint32_t));
     CHECK(offsetof(ILpProofreadProjectVtbl, import_page) == 28 * sizeof(target->lpVtbl->Release));
-    HR(ILpProofreadProject_import_page(target, &src.page, 0, (LpPageImportMode)3, &copy), E_INVALIDARG);
+    HR(ILpProofreadProject_import_page(target, &src.page, 0, (LpPageImportMode)3, NULL, 0, &copy), E_INVALIDARG);
+    copy = &src.page;
+    HR(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_TRANSLATION_ONLY, NULL, 2, &copy),
+       E_POINTER);
+    CHECK(copy == NULL && ILpProofreadProject_page_count(target) == 0);
 
     // Neither downgrade needs to query the broken origin.
-    OK(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_TRANSLATION_ONLY, &copy));
+    OK(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_TRANSLATION_ONLY, map, 1, &copy));
     CHECK(ILpProofreadPage_translation_label_count(copy) == 2 && ILpProofreadPage_proofread_label_count(copy) == 0);
+    OK(ILpProofreadPage_get_translation_label(copy, 0, &translation));
+    CHECK(ILpTranslationLabel_get_category_index(translation) == 1); // Outside the supplied map.
+    ILpTranslationLabel_Release(translation);
     ILpProofreadPage_Release(copy);
     OK(ILpProofreadProject_clear_pages(target));
-    OK(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_FLATTEN_PROOFREAD, &copy));
+    OK(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_FLATTEN_PROOFREAD, map, 2, &copy));
     CHECK(ILpProofreadPage_translation_label_count(copy) == 1 && ILpProofreadPage_proofread_label_count(copy) == 0);
+    OK(ILpProofreadPage_get_translation_label(copy, 0, &translation));
+    CHECK(ILpTranslationLabel_get_category_index(translation) == 1);
+    ILpTranslationLabel_Release(translation);
     ILpProofreadPage_Release(copy);
     OK(ILpProofreadProject_clear_pages(target));
 
     // A callback may enable proofreading on the destination. It must never receive a flattened page.
     src.enable_on_read = target;
-    HR(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_FLATTEN_PROOFREAD, &copy), E_FAIL);
+    HR(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_FLATTEN_PROOFREAD, NULL, 0, &copy),
+       E_FAIL);
     CHECK(copy == NULL && ILpProofreadProject_is_proofread_mode(target));
-    HR(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_STRICT, &copy), E_FAIL);
+    HR(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_STRICT, NULL, 0, &copy), E_FAIL);
     src.proof.origin = &outsider.label;
-    HR(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_STRICT, &copy), LP_E_FORMAT);
+    HR(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_STRICT, NULL, 0, &copy), LP_E_FORMAT);
     CHECK(copy == NULL && ILpProofreadProject_page_count(target) == 0);
     CHECK(outsider.refs == 1);
 
     src.proof.origin = &alias.label;
-    OK(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_STRICT, &copy));
+    OK(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_STRICT, map, 2, &copy));
     CHECK(src.refs == 1 && src.proof.refs == 1);
     CHECK(src.translations[0].refs == 1 && src.translations[1].refs == 1);
     CHECK(ILpProofreadPage_translation_label_count(copy) == 2 && ILpProofreadPage_proofread_label_count(copy) == 1);
+    OK(ILpProofreadPage_get_proofread_label(copy, 0, &proof));
+    OK(ILpProofreadLabel_get_origin_translation_label(proof, &translation));
+    CHECK(ILpProofreadLabel_get_category_index(proof) == 1);
+    CHECK(ILpTranslationLabel_get_category_index(translation) == 0);
+    ILpTranslationLabel_Release(translation);
+    ILpProofreadLabel_Release(proof);
 
     // Repeat through a proxy that obtains fresh SDK handles for each translation and origin.
     OK(ILpProofreadProject_clear_pages(target));
     src.delegate = copy;
-    OK(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_STRICT, NULL));
+    OK(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_STRICT, NULL, 0, NULL));
     CHECK(ILpProofreadPage_Release(copy) == 0);
 
     ILpString *json;

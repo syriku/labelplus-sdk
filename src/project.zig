@@ -214,10 +214,16 @@ pub fn Handle(comptime enhanced: bool) type {
             source_page: ?*abi.ILpProofreadPage.Raw,
             index: u32,
             mode: abi.PageImportMode,
+            category_map: ?[*]const u32,
+            category_map_len: usize,
             out: PageOut,
         ) HR {
             if (out) |dest| dest.* = null;
             const source = abi.ILpProofreadPage.fromRawTyped(source_page orelse return com.E_POINTER);
+            const mapping: []const u32 = if (category_map_len == 0)
+                &.{}
+            else
+                (category_map orelse return com.E_POINTER)[0..category_map_len];
             switch (mode) {
                 .strict, .translation_only, .flatten_proofread => {},
                 _ => return com.E_INVALIDARG,
@@ -235,6 +241,7 @@ pub fn Handle(comptime enhanced: bool) type {
                 const hr = page_import.snapshot(self.data.allocator, source, proofread, mode, &item);
                 if (com.failed(hr)) return hr;
                 defer item.release();
+                item.applyCategoryMap(mapping);
 
                 self.data.lock();
                 defer self.data.unlock();

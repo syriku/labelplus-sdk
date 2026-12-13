@@ -53,12 +53,14 @@ Win32 使用 `LP_CALL` 指定的 `__stdcall`，DLL 导出名保持为无修饰�
 
 ## 跨项目导入单页
 
-`ILpProofreadProject` 的虚表末尾新增了 `import_page`。调用此方法需要配套版本的库。
-例如，下面的 C++ 代码将源页插入目标项目的第 2 页，原来的第 2 页及后续页面顺延。
+`ILpProofreadProject` 虚表末尾的 `import_page` 新增了分类映射参数。请使用配套的头文件、绑定和原生库。
+例如，源项目的前两个分类与目标项目顺序相反时，下面的 C++ 代码会交换这两个分类的索引，
+并将源页插入目标项目的第 2 页，原来的第 2 页及后续页面顺延。
 
 ```cpp
+const uint32_t category_map[] = { 1, 0 };
 ILpProofreadPage *imported = nullptr;
-HRESULT hr = target->import_page(sourcePage, 1, LP_PAGE_IMPORT_STRICT, &imported);
+HRESULT hr = target->import_page(sourcePage, 1, LP_PAGE_IMPORT_STRICT, category_map, 2, &imported);
 if (SUCCEEDED(hr)) imported->Release();
 ```
 
@@ -66,8 +68,10 @@ if (SUCCEEDED(hr)) imported->Release();
 目标中任意位置有同名页时返回 `E_ALREADY_EXISTS`，按 `find_page_by_name` 的规则忽略 ASCII 大小写。
 不需要返回页时可将 `out_page` 传空。失败时不会插入部分页面。
 
-导入会复制页名和标记，保留文本、坐标、类别索引和顺序。项目的类别表、名称、备注和模式保持不变。
-两项目的类别顺序不同时，调用方需自行核对索引的含义。
+导入会复制页名和标记，保留文本、坐标和顺序。源页和两项目的分类表、名称、备注及模式保持不变。
+翻译层和校对层各自按源索引 `i` 查表。若 `i < category_map_len`，新索引为 `category_map[i]`，
+其余索引保持原值。调用方负责确保映射值对应目标分类，SDK 不会校验映射值或自动添加分类。
+长度按元素个数计算。传入 `nullptr, 0` 可保留所有原索引，长度非零且指针为空时返回 `E_POINTER`。
 
 | 源页 | 目标项目 | 导入结果 |
 | --- | --- | --- |

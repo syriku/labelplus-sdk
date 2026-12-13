@@ -154,6 +154,16 @@ pub const Page = struct {
         if (!self.proofread_initialized) self.installProofreading(try self.copyTranslations());
     }
 
+    pub fn applyCategoryMap(self: *Page, mapping: []const u32) void {
+        if (mapping.len == 0) return;
+        for ([_]Labels{ self.labels, self.proofread_labels }) |list| {
+            for (list.items) |label| {
+                const index = label.category_index;
+                if (index < mapping.len) label.category_index = mapping[index];
+            }
+        }
+    }
+
     pub fn removeTranslation(self: *Page, index: usize) void {
         const removed = self.labels.orderedRemove(index);
         defer removed.release();
