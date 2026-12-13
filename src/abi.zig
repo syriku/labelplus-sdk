@@ -5,7 +5,7 @@ const com = @import("com");
 const HResult = com.HRESULT;
 
 //======================================================================================================================
-// UTF-8 slices and interface outputs from labelplus_sdk.h
+// UTF-8 slices, interface outputs and import modes from labelplus_sdk.h
 //======================================================================================================================
 pub const StrSlice = extern struct {
     ptr: ?[*]const u8,
@@ -31,13 +31,21 @@ pub fn Out(comptime Interface: type) type {
     return ?*?*Interface.Raw;
 }
 
+//----------------------------------------------------------------------------------------------------------------------
+pub const PageImportMode = enum(u32) {
+    strict = 0,
+    translation_only = 1,
+    flatten_proofread = 2,
+    _,
+};
+
 //======================================================================================================================
 // Interface identifiers, inheritance and slot order form the public ABI
 //======================================================================================================================
 pub const ILpString = com.Interface("8a6d3c14-9e7b-4f21-b4a2-6d91e3c72001", com.IUnknown, .{
     .byte_len = fn () usize,
     .as_ptr = fn () [*]const u8,
-    .as_bytes = fn (?*[*]const u8, ?*usize) HResult,
+    .as_bytes = fn (?*?[*]const u8, ?*usize) HResult,
 });
 
 //----------------------------------------------------------------------------------------------------------------------
@@ -168,4 +176,5 @@ pub const ILpProofreadProject = com.Interface("8a6d3c14-9e7b-4f21-b4a2-6d91e3c72
     .insert_page = fn (u32, StrSlice, Out(ILpProofreadPage)) HResult,
     .get_name = fn (Out(ILpString)) HResult,
     .set_name = fn (StrSlice) HResult,
+    .import_page = fn (?*ILpProofreadPage.Raw, u32, PageImportMode, Out(ILpProofreadPage)) HResult,
 });

@@ -60,5 +60,38 @@ int main() {
     CHECK(source->get_y() == 1);
     CHECK(source->set_text(text) == LP_E_PROOFREAD_MODE_ACTIVE);
     CHECK(source->Release() == 0);
+
+    // Older schema 2 documents can contain proofs without an explicit proofread_initialized flag.
+    const char doc[] = R"({
+        "schema_version": 2, "proofread_mode": true, "pages": [
+            {"name": "edited",
+             "translation_labels": [{"x": 0, "y": 0, "category_index": 0, "text": "a"}],
+             "proofread_labels": [{"x": 1, "y": 0, "category_index": 0, "text": "b",
+                                   "origin_translation_index": 0, "proofread_confirmed": true}]},
+            {"name": "empty", "proofread_initialized": true,
+             "translation_labels": [{"x": 0, "y": 0, "category_index": 0, "text": "c"}]}
+        ]
+    })";
+    ILpProofreadProject *target = nullptr;
+    const LpStrSlice json = { reinterpret_cast<const uint8_t *>(doc), sizeof(doc) - 1 };
+    CHECK(lp_proofread_project_load_json(json, &proof) == S_OK);
+    CHECK(lp_proofread_project_create(&target) == S_OK);
+    CHECK(target->enable_proofread_mode() == S_OK);
+    for (uint32_t i = 0; i < 2; ++i) {
+        CHECK(proof->get_page(i, &other) == S_OK);
+        CHECK(target->import_page(other, i, LP_PAGE_IMPORT_STRICT, nullptr) == S_OK);
+        CHECK(other->Release() == 0);
+    }
+    CHECK(proof->Release() == 0);
+    CHECK(target->get_page(0, &other) == S_OK);
+    CHECK(other->get_proofread_label(0, &copy) == S_OK);
+    CHECK(copy->is_proofread_confirmed() && copy->get_x() == 1);
+    CHECK(copy->Release() == 0);
+    CHECK(other->Release() == 0);
+    CHECK(target->get_page(1, &other) == S_OK);
+    CHECK(other->translation_label_count() == 1 && other->proofread_label_count() == 0);
+    CHECK(target->import_page(other, 0, LP_PAGE_IMPORT_STRICT, nullptr) == E_ALREADY_EXISTS);
+    CHECK(other->Release() == 0);
+    CHECK(target->Release() == 0);
     return 0;
 }

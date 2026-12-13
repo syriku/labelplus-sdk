@@ -43,13 +43,48 @@ Win32 使用 `LP_CALL` 指定的 `__stdcall`，DLL 导出名保持为无修饰�
 两个入口均可导入 LabelPlus TXT。TXT 使用从 1 开始的类别编号和四位小数坐标。
 完整编辑状态应保存在对应版本的 JSON 中。跨版本加载 JSON 返回 `LP_E_FORMAT`。
 
-增强项目通过 `ILpProofreadProject` 末尾新增的 `get_name` 和 `set_name` 读写项目名称。
+增强项目通过 `ILpProofreadProject` 的 `get_name` 和 `set_name` 读写项目名称。
 名称由调用方决定，保存在 schema 2 的顶层 `name` 字符串中。新建项目、导入 TXT 或加载缺少该字段的旧项目时，
 名称默认为空字符串。TXT 不包含项目名称。普通项目和共用的 `ILpProjectBase` 保持原有 ABI。
 
 增强项目调用 `enable_proofread_mode` 后，已有翻译句柄仍可读取，写入返回
 `LP_E_PROOFREAD_MODE_ACTIVE`。重复启用会保留现有校对结果。有翻译来源的校对标记可删除和恢复，
 新增校对标记删除后会从列表移除。
+
+## 跨项目导入单页
+
+`ILpProofreadProject` 的虚表末尾新增了 `import_page`。调用此方法需要配套版本的库。
+例如，下面的 C++ 代码将源页插入目标项目的第 2 页，原来的第 2 页及后续页面顺延。
+
+```cpp
+ILpProofreadPage *imported = nullptr;
+HRESULT hr = target->import_page(sourcePage, 1, LP_PAGE_IMPORT_STRICT, &imported);
+if (SUCCEEDED(hr)) imported->Release();
+```
+
+`index` 从 0 开始，表示新页插入后的位置。传入当前 `page_count()` 可追加到末尾，越界返回 `E_BOUNDS`。
+目标中任意位置有同名页时返回 `E_ALREADY_EXISTS`，按 `find_page_by_name` 的规则忽略 ASCII 大小写。
+不需要返回页时可将 `out_page` 传空。失败时不会插入部分页面。
+
+导入会复制页名和标记，保留文本、坐标、类别索引和顺序。项目的类别表、名称、备注和模式保持不变。
+两项目的类别顺序不同时，调用方需自行核对索引的含义。
+
+| 源页 | 目标项目 | 导入结果 |
+| --- | --- | --- |
+| 翻译 | 翻译 | 复制翻译层，保留已有的校对数据 |
+| 翻译 | 校对 | 保留翻译层，用译文初始化尚未建立的校对层，并关联新页中的翻译标记 |
+| 校对 | 校对 | 复制两层，保留确认、删除、新增状态，将每个来源关联到新页中的对应翻译标记 |
+| 校对 | 翻译 | 按下表中的 `LpPageImportMode` 处理 |
+
+| 模式 | 值 | 校对页导入翻译项目时的行为 |
+| --- | --- | --- |
+| `LP_PAGE_IMPORT_STRICT` | 0 | 返回 `LP_E_PROOFREAD_MODE_INACTIVE` |
+| `LP_PAGE_IMPORT_TRANSLATION_ONLY` | 1 | 仅保留原翻译层 |
+| `LP_PAGE_IMPORT_FLATTEN_PROOFREAD` | 2 | 按校对顺序将所有未删除的校对标记转为译文，包括新增和未确认的标记 |
+
+源页可以由其他 COM 实现提供。调用期间请保持外部源页内容稳定。同一个翻译标记从列表及校对来源两处取得时，
+`QueryInterface(IUnknown)` 应返回相同的对象身份。来源无法匹配或重复使用时返回 `LP_E_FORMAT`。
+外部翻译页的空校对层按未初始化处理，因为公开接口无法区分空层是否已初始化。
 
 ## 所有权与调用约定
 

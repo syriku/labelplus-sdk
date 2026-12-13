@@ -561,6 +561,194 @@ static void inactive_labels(void) {
 }
 
 //======================================================================================================================
+// Read-only COM source. Both translations have identical values. The origin has its own interface pointer.
+//======================================================================================================================
+typedef struct ForeignTranslation {
+    ILpTranslationLabel label;
+    lp_ulong_t refs;
+    struct ForeignTranslation *identity;
+} ForeignTranslation;
+
+//----------------------------------------------------------------------------------------------------------------------
+typedef struct {
+    ILpProofreadLabel label;
+    lp_ulong_t refs;
+    ILpTranslationLabel *origin;
+} ForeignProof;
+
+//----------------------------------------------------------------------------------------------------------------------
+typedef struct {
+    ILpProofreadPage page;
+    lp_ulong_t refs;
+    ForeignTranslation translations[2];
+    ForeignProof proof;
+    ILpProofreadProject *enable_on_read;
+    ILpProofreadPage *delegate;
+} ForeignPage;
+
+//----------------------------------------------------------------------------------------------------------------------
+#define FOREIGN_UNKNOWN(prefix, type, base, owner) \
+    static lp_ulong_t LP_CALL prefix##_retain(type *self) { return ++(owner)->refs; } \
+    static lp_ulong_t LP_CALL prefix##_release(type *self) { \
+        CHECK((owner)->refs > 1); \
+        return --(owner)->refs; \
+    } \
+    static HRESULT LP_CALL prefix##_query(type *self, LP_REFIID iid, void **out) { \
+        *out = NULL; \
+        if (memcmp(iid, &LP_IID_IUnknown, sizeof *iid) == 0) *out = (owner); \
+        if (memcmp(iid, &IID_##type, sizeof *iid) == 0 || memcmp(iid, &IID_##base, sizeof *iid) == 0) *out = self; \
+        if (!*out) return E_NOINTERFACE; \
+        prefix##_retain(self); \
+        return S_OK; \
+    }
+
+//----------------------------------------------------------------------------------------------------------------------
+#define FOREIGN_LABEL(prefix, type, owner) \
+    FOREIGN_UNKNOWN(prefix, type, ILpLabelBase, owner) \
+    static double LP_CALL prefix##_coord(type *self) { (void)self; return 0.25; } \
+    static uint32_t LP_CALL prefix##_category(type *self) { (void)self; return 1; } \
+    static HRESULT LP_CALL prefix##_text(type *self, ILpString **out) { \
+        CHECK((owner)->refs > 1); \
+        return lp_string_create(STR("a\0b"), out); \
+    }
+
+//----------------------------------------------------------------------------------------------------------------------
+FOREIGN_LABEL(translation, ILpTranslationLabel, ((ForeignTranslation *)self)->identity)
+FOREIGN_LABEL(proof, ILpProofreadLabel, (ForeignProof *)self)
+FOREIGN_UNKNOWN(page, ILpProofreadPage, ILpProofreadPage, (ForeignPage *)self)
+#undef FOREIGN_LABEL
+#undef FOREIGN_UNKNOWN
+
+//----------------------------------------------------------------------------------------------------------------------
+static HRESULT LP_CALL proof_origin(ILpProofreadLabel *self, ILpTranslationLabel **out) {
+    *out = ((ForeignProof *)self)->origin;
+    if (!*out) return E_FAIL;
+    ILpTranslationLabel_AddRef(*out);
+    return S_OK;
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+static bool LP_CALL proof_false(ILpProofreadLabel *self) { (void)self; return false; }
+
+//----------------------------------------------------------------------------------------------------------------------
+static HRESULT LP_CALL page_name(ILpProofreadPage *self, ILpString **out) {
+    ForeignPage *source = (ForeignPage *)self;
+    if (source->enable_on_read) {
+        OK(ILpProofreadProject_enable_proofread_mode(source->enable_on_read));
+        source->enable_on_read = NULL;
+    }
+    return lp_string_create(STR("foreign"), out);
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+static bool LP_CALL page_mode(ILpProofreadPage *self) { (void)self; return true; }
+
+//----------------------------------------------------------------------------------------------------------------------
+static uint32_t LP_CALL page_translations(ILpProofreadPage *self) { (void)self; return 2; }
+
+//----------------------------------------------------------------------------------------------------------------------
+static uint32_t LP_CALL page_proofs(ILpProofreadPage *self) { (void)self; return 1; }
+
+//----------------------------------------------------------------------------------------------------------------------
+static HRESULT LP_CALL page_translation(ILpProofreadPage *self, uint32_t i, ILpTranslationLabel **out) {
+    CHECK(i < 2);
+    ForeignPage *source = (ForeignPage *)self;
+    if (source->delegate) return ILpProofreadPage_get_translation_label(source->delegate, i, out);
+    *out = &source->translations[i].label;
+    ILpTranslationLabel_AddRef(*out);
+    return S_OK;
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+static HRESULT LP_CALL page_proof(ILpProofreadPage *self, uint32_t i, ILpProofreadLabel **out) {
+    CHECK(i == 0);
+    ForeignPage *source = (ForeignPage *)self;
+    if (source->delegate) return ILpProofreadPage_get_proofread_label(source->delegate, i, out);
+    *out = &source->proof.label;
+    ILpProofreadLabel_AddRef(*out);
+    return S_OK;
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+static void foreign_import_test(void) {
+    const ILpTranslationLabelVtbl translation_vtbl = {
+        .QueryInterface = translation_query, .AddRef = translation_retain, .Release = translation_release,
+        .get_x = translation_coord, .get_y = translation_coord, .get_category_index = translation_category,
+        .get_text = translation_text,
+    };
+    const ILpProofreadLabelVtbl proof_vtbl = {
+        .QueryInterface = proof_query, .AddRef = proof_retain, .Release = proof_release,
+        .get_x = proof_coord, .get_y = proof_coord, .get_category_index = proof_category, .get_text = proof_text,
+        .is_proofread_confirmed = proof_false, .is_deleted = proof_false, .is_added = proof_false,
+        .get_origin_translation_label = proof_origin,
+    };
+    const ILpProofreadPageVtbl page_vtbl = {
+        .QueryInterface = page_query, .AddRef = page_retain, .Release = page_release,
+        .get_name = page_name, .is_proofread_mode = page_mode,
+        .translation_label_count = page_translations, .get_translation_label = page_translation,
+        .proofread_label_count = page_proofs, .get_proofread_label = page_proof,
+    };
+    ForeignPage src = {
+        .page = { &page_vtbl }, .refs = 1,
+        .translations = {
+            { { &translation_vtbl }, 1, &src.translations[0] },
+            { { &translation_vtbl }, 1, &src.translations[1] },
+        },
+        .proof = { { &proof_vtbl }, 1, NULL },
+    };
+    ForeignTranslation outsider = { { &translation_vtbl }, 1, &outsider };
+    ForeignTranslation alias = { { &translation_vtbl }, 1, &src.translations[1] };
+    ILpProofreadProject *target;
+    ILpProofreadPage *copy = NULL;
+    OK(lp_proofread_project_create(&target));
+    CHECK(sizeof(LpPageImportMode) == sizeof(uint32_t));
+    CHECK(offsetof(ILpProofreadProjectVtbl, import_page) == 28 * sizeof(target->lpVtbl->Release));
+    HR(ILpProofreadProject_import_page(target, &src.page, 0, (LpPageImportMode)3, &copy), E_INVALIDARG);
+
+    // Neither downgrade needs to query the broken origin.
+    OK(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_TRANSLATION_ONLY, &copy));
+    CHECK(ILpProofreadPage_translation_label_count(copy) == 2 && ILpProofreadPage_proofread_label_count(copy) == 0);
+    ILpProofreadPage_Release(copy);
+    OK(ILpProofreadProject_clear_pages(target));
+    OK(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_FLATTEN_PROOFREAD, &copy));
+    CHECK(ILpProofreadPage_translation_label_count(copy) == 1 && ILpProofreadPage_proofread_label_count(copy) == 0);
+    ILpProofreadPage_Release(copy);
+    OK(ILpProofreadProject_clear_pages(target));
+
+    // A callback may enable proofreading on the destination. It must never receive a flattened page.
+    src.enable_on_read = target;
+    HR(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_FLATTEN_PROOFREAD, &copy), E_FAIL);
+    CHECK(copy == NULL && ILpProofreadProject_is_proofread_mode(target));
+    HR(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_STRICT, &copy), E_FAIL);
+    src.proof.origin = &outsider.label;
+    HR(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_STRICT, &copy), LP_E_FORMAT);
+    CHECK(copy == NULL && ILpProofreadProject_page_count(target) == 0);
+    CHECK(outsider.refs == 1);
+
+    src.proof.origin = &alias.label;
+    OK(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_STRICT, &copy));
+    CHECK(src.refs == 1 && src.proof.refs == 1);
+    CHECK(src.translations[0].refs == 1 && src.translations[1].refs == 1);
+    CHECK(ILpProofreadPage_translation_label_count(copy) == 2 && ILpProofreadPage_proofread_label_count(copy) == 1);
+
+    // Repeat through a proxy that obtains fresh SDK handles for each translation and origin.
+    OK(ILpProofreadProject_clear_pages(target));
+    src.delegate = copy;
+    OK(ILpProofreadProject_import_page(target, &src.page, 0, LP_PAGE_IMPORT_STRICT, NULL));
+    CHECK(ILpProofreadPage_Release(copy) == 0);
+
+    ILpString *json;
+    OK(ILpProofreadProject_export_json(target, &json));
+    LpStrSlice view = bytes(json);
+    const LpStrSlice needle = STR("\"origin_translation_index\": 1");
+    size_t i = 0;
+    while (i + needle.len <= view.len && memcmp(view.ptr + i, needle.ptr, needle.len)) ++i;
+    CHECK(i + needle.len <= view.len);
+    ILpString_Release(json);
+    ILpProofreadProject_Release(target);
+}
+
+//======================================================================================================================
 // Reserve one scratch file exclusively for the duration of this test.
 //======================================================================================================================
 int main(void) {
@@ -579,6 +767,7 @@ int main(void) {
     legacy_test(path);
     proofread_test(path);
     inactive_labels();
+    foreign_import_test();
     CHECK(remove(name) == 0);
     factory_errors(path);
     return 0;

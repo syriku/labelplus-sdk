@@ -66,6 +66,9 @@ typedef int32_t HRESULT;
 #ifndef E_NOT_FOUND
 #  define E_NOT_FOUND ((HRESULT)0x80070490u)
 #endif
+#ifndef E_ALREADY_EXISTS
+#  define E_ALREADY_EXISTS ((HRESULT)0x800700B7u)
+#endif
 #ifndef LP_E_FORMAT
 #  define LP_E_FORMAT ((HRESULT)0x80041001u)
 #endif
@@ -179,6 +182,18 @@ typedef struct LpStrSlice {
     const uint8_t *ptr;
     size_t len;
 } LpStrSlice;
+
+/* Only used when importing a proofread page into a translation project. */
+#ifdef __cplusplus
+enum LpPageImportMode : uint32_t {
+#else
+typedef uint32_t LpPageImportMode;
+enum {
+#endif
+    LP_PAGE_IMPORT_STRICT = 0,            /* Reject with LP_E_PROOFREAD_MODE_INACTIVE. */
+    LP_PAGE_IMPORT_TRANSLATION_ONLY = 1,  /* Keep the original translations. */
+    LP_PAGE_IMPORT_FLATTEN_PROOFREAD = 2  /* Use non-deleted proofs in their current order. */
+};
 
 #if defined(__cplusplus) && !defined(CINTERFACE)
 
@@ -355,6 +370,13 @@ struct LP_INTERFACE("8a6d3c14-9e7b-4f21-b4a2-6d91e3c7200a") ILpProofreadProject 
     virtual HRESULT LP_CALL insert_page(uint32_t index, LpStrSlice name, ILpProofreadPage **out_page) = 0;
     virtual HRESULT LP_CALL get_name(ILpString **out_name) = 0;
     virtual HRESULT LP_CALL set_name(LpStrSlice name) = 0;
+    /* Deep-copy at index (0..page_count). A name matching find_page_by_name returns E_ALREADY_EXISTS.
+       out_page is optional. On success the caller owns the returned reference. */
+    virtual HRESULT LP_CALL import_page(
+        ILpProofreadPage *source_page,
+        uint32_t index,
+        LpPageImportMode mode,
+        ILpProofreadPage **out_page) = 0;
 };
 
 #else
@@ -657,6 +679,12 @@ typedef struct ILpProofreadProjectVtbl {
         ILpProofreadPage **out_page);
     HRESULT (LP_CALL *get_name)(ILpProofreadProject *This, ILpString **out_name);
     HRESULT (LP_CALL *set_name)(ILpProofreadProject *This, LpStrSlice name);
+    HRESULT (LP_CALL *import_page)(
+        ILpProofreadProject *This,
+        ILpProofreadPage *source_page,
+        uint32_t index,
+        LpPageImportMode mode,
+        ILpProofreadPage **out_page);
 } ILpProofreadProjectVtbl;
 
 struct ILpProofreadProject {
@@ -935,6 +963,8 @@ struct ILpProofreadProject {
     ((This)->lpVtbl->get_name(This, out_name))
 #define ILpProofreadProject_set_name(This, name) \
     ((This)->lpVtbl->set_name(This, name))
+#define ILpProofreadProject_import_page(This, source_page, index, mode, out_page) \
+    ((This)->lpVtbl->import_page(This, source_page, index, mode, out_page))
 
 #endif
 

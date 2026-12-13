@@ -23,8 +23,13 @@ fn slice(bytes: []const u8) abi.StrSlice {
 
 //----------------------------------------------------------------------------------------------------------------------
 fn create(allocator: std.mem.Allocator) !Project {
+    return takeProject(try model.Project.createDefault(allocator));
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+fn takeProject(data: *model.Project) !Project {
     var ptr: ?*Project.Raw = null;
-    try com.check(project.Handle(true).take(try model.Project.createDefault(allocator), &ptr));
+    try com.check(project.Handle(true).take(data, &ptr));
     return Project.fromRawTyped(ptr.?);
 }
 
@@ -92,6 +97,149 @@ fn exerciseHandles(allocator: std.mem.Allocator) !void {
 //----------------------------------------------------------------------------------------------------------------------
 test "COM handles, string snapshots and optional outputs unwind on each allocation failure" {
     try std.testing.checkAllAllocationFailures(std.testing.allocator, exerciseHandles, .{});
+}
+
+//======================================================================================================================
+// Cross-project page imports
+//======================================================================================================================
+fn importSource(allocator: std.mem.Allocator, proofread: bool) !Page {
+    const root = try create(allocator);
+    defer root.release();
+    var ptr: ?*Page.Raw = null;
+    try com.check(root.call(.add_page, .{ slice("B.png"), &ptr }));
+    const page = Page.fromRawTyped(ptr.?);
+    errdefer page.release();
+    // Identical translations make the reordered origins impossible to infer from label values.
+    for (0..2) |_| {
+        try com.check(page.call(.add_translation_label, .{ 0.5, 0.25, 1, slice("a\x00b"), null }));
+    }
+    if (!proofread) return page;
+
+    try com.check(root.call(.enable_proofread_mode, .{}));
+    try com.check(page.call(.move_proofread_label, .{ 1, 0 }));
+    try com.check(page.call(.remove_proofread_label, .{1}));
+    try com.check(page.call(.add_proofread_label, .{ 1, 0, 2, slice("new"), null }));
+    var edited_ptr: ?*Proof.Raw = null;
+    try com.check(page.call(.get_proofread_label, .{ 0, &edited_ptr }));
+    const edited = Proof.fromRawTyped(edited_ptr.?);
+    defer edited.release();
+    try com.check(edited.call(.set_text, .{slice("edited")}));
+    try com.check(edited.call(.set_position, .{ 0.75, 0.125 }));
+    try com.check(edited.call(.set_category_index, .{7}));
+    try com.check(edited.call(.set_proofread_confirmed, .{true}));
+    return page;
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+fn importIntoProofreading(allocator: std.mem.Allocator, proofread: bool) !void {
+    const source = try importSource(allocator, proofread);
+    defer source.release();
+    const data = try model.Project.createDefault(allocator);
+    defer data.release();
+    const target = try takeProject(data.retain());
+    defer target.release();
+    try com.check(target.call(.enable_proofread_mode, .{}));
+
+    var ptr: ?*Page.Raw = null;
+    const mode: abi.PageImportMode = if (proofread) .flatten_proofread else .strict;
+    com.check(target.call(.import_page, .{ source.raw, 0, mode, &ptr })) catch |err| {
+        try expect(ptr == null and data.proofread_mode);
+        try expectEqual(0, data.pages.items.len);
+        return err;
+    };
+    const imported = Page.fromRawTyped(ptr.?);
+    defer imported.release();
+    try expect(imported.call(.is_proofread_mode, .{}));
+    try expectEqual(common.mode_active, imported.call(.clear_translation_labels, .{}));
+    try com.check(source.call(.set_name, .{slice("changed")}));
+    if (proofread) {
+        try com.check(source.call(.clear_proofread_labels, .{}));
+    } else {
+        try com.check(source.call(.clear_translation_labels, .{}));
+    }
+
+    const copy = data.pages.items[0];
+    try std.testing.expectEqualStrings("B.png", copy.name);
+    try expect(copy.proofread_initialized);
+    const labels = copy.labels.items;
+    const proofs = copy.proofread_labels.items;
+    try expectEqual(2, labels.len);
+    try std.testing.expectEqualStrings("a\x00b", labels[0].text);
+    if (proofread) {
+        try expectEqual(3, proofs.len);
+        try expect(proofs[0].origin == labels[1]);
+        try expect(proofs[0].proofread_confirmed and !proofs[0].deleted);
+        try std.testing.expectEqualStrings("edited", proofs[0].text);
+        try expect(proofs[1].origin == labels[0] and proofs[1].deleted);
+        try expect(proofs[2].origin == null);
+        try com.check(imported.call(.restore_proofread_label, .{1}));
+        try expect(!proofs[1].deleted);
+    } else {
+        try expectEqual(2, proofs.len);
+        for (proofs, labels) |proof, label| {
+            try expect(proof != label and proof.origin == label and !proof.proofread_confirmed);
+            try std.testing.expectEqualStrings(label.text, proof.text);
+        }
+    }
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+test "imports into proofreading initialize or preserve origins atomically at every allocation failure" {
+    inline for (.{ false, true }) |proofread| {
+        try std.testing.checkAllAllocationFailures(
+            std.testing.allocator,
+            importIntoProofreading,
+            .{proofread},
+        );
+    }
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+test "translation imports honor final indices, reject duplicate names and apply the requested downgrade" {
+    const source = try importSource(std.testing.allocator, true);
+    defer source.release();
+    const data = try model.Project.createDefault(std.testing.allocator);
+    defer data.release();
+    const target = try takeProject(data.retain());
+    defer target.release();
+    const first = try data.addPage("A.png");
+    const last = try data.addPage("C.png");
+    try expectEqual(com.E_POINTER, target.call(.import_page, .{ null, 0, .strict, null }));
+    try expectEqual(common.mode_inactive, target.call(.import_page, .{ source.raw, 1, .strict, null }));
+    const out_of_bounds = target.call(.import_page, .{ source.raw, 3, .translation_only, null });
+    try expectEqual(common.bounds, out_of_bounds);
+    try expectEqual(2, data.pages.items.len);
+
+    try com.check(target.call(.import_page, .{ source.raw, 1, .translation_only, null }));
+    const copy = data.pages.items[1];
+    try expect(data.pages.items[0] == first and data.pages.items[2] == last);
+    try expect(!copy.proofread_initialized and copy.proofread_labels.items.len == 0);
+    try expectEqual(2, copy.labels.items.len);
+    try std.testing.expectEqualStrings("a\x00b", copy.labels.items[0].text);
+    const duplicate = target.call(.import_page, .{ source.raw, 0, .translation_only, null });
+    try expectEqual(common.already_exists, duplicate);
+    try com.check(source.call(.set_name, .{slice("b.PNG")}));
+    const case_variant = target.call(.import_page, .{ source.raw, 3, .flatten_proofread, null });
+    try expectEqual(common.already_exists, case_variant);
+    try expectEqual(3, data.pages.items.len);
+
+    try com.check(source.call(.set_name, .{slice("D.png")}));
+    try com.check(target.call(.import_page, .{ source.raw, 3, .flatten_proofread, null }));
+    const flat = data.pages.items[3];
+    try expect(!data.proofread_mode and !flat.proofread_initialized);
+    try expectEqual(0, flat.proofread_labels.items.len);
+    try expectEqual(2, flat.labels.items.len);
+    const edited = flat.labels.items[0];
+    try std.testing.expectEqualStrings("edited", edited.text);
+    try expect(edited.x == 0.75 and edited.y == 0.125 and edited.category_index == 7);
+    try std.testing.expectEqualStrings("new", flat.labels.items[1].text);
+
+    const translation = try importSource(std.testing.allocator, false);
+    defer translation.release();
+    try com.check(translation.call(.set_name, .{slice("E.png")}));
+    try com.check(target.call(.import_page, .{ translation.raw, 0, .flatten_proofread, null }));
+    try expectEqual(2, data.pages.items[0].labels.items.len);
+    try expect(data.pages.items[1] == first);
 }
 
 //======================================================================================================================

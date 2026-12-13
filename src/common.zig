@@ -17,6 +17,9 @@ pub const bounds = com.fromCode(0x8000000B);
 pub const not_found = com.fromCode(0x80070490);
 
 //----------------------------------------------------------------------------------------------------------------------
+pub const already_exists = com.fromCode(0x800700B7);
+
+//----------------------------------------------------------------------------------------------------------------------
 pub const invalid_format = com.fromCode(0x80041001);
 
 //----------------------------------------------------------------------------------------------------------------------
@@ -96,7 +99,7 @@ pub const String = struct {
         return self.data.ptr;
     }
 
-    pub fn as_bytes(self: *const String, ptr: ?*[*]const u8, len: ?*usize) HR {
+    pub fn as_bytes(self: *const String, ptr: ?*?[*]const u8, len: ?*usize) HR {
         if (ptr == null or len == null) return com.E_POINTER;
         ptr.?.* = self.data.ptr;
         len.?.* = self.data.len;

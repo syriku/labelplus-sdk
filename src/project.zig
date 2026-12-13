@@ -5,6 +5,7 @@ const common = @import("common.zig");
 const files = @import("files.zig");
 const model = @import("model.zig");
 const page = @import("page.zig");
+const page_import = @import("page_import.zig");
 const lp = @import("lp_text.zig");
 const json = @import("json.zig");
 
@@ -175,12 +176,17 @@ pub fn Handle(comptime enhanced: bool) type {
             const bytes = name.bytes() catch |err| return common.status(err);
             self.data.lock();
             defer self.data.unlock();
+            const item = self.findPage(bytes) orelse return common.not_found;
+            return page.Page.publish(enhanced, self.data, item, out);
+        }
+
+        fn findPage(self: *Self, bytes: []const u8) ?*model.Page {
             var fallback: ?*model.Page = null;
             for (self.data.pages.items) |item| {
-                if (std.mem.eql(u8, item.name, bytes)) return page.Page.publish(enhanced, self.data, item, out);
+                if (std.mem.eql(u8, item.name, bytes)) return item;
                 if (fallback == null and std.ascii.eqlIgnoreCase(item.name, bytes)) fallback = item;
             }
-            return page.Page.publish(enhanced, self.data, fallback orelse return common.not_found, out);
+            return fallback;
         }
 
         pub fn add_page(self: *Self, name: Slice, out: PageOut) HR {
@@ -195,20 +201,58 @@ pub fn Handle(comptime enhanced: bool) type {
             const bytes = common.pageName(name) catch |err| return common.status(err);
             self.data.lock();
             defer self.data.unlock();
-            const pages = &self.data.pages;
-            const at = index orelse pages.items.len;
-            if (at > pages.items.len) return common.bounds;
-            pages.ensureUnusedCapacity(self.data.allocator, 1) catch return com.E_OUTOFMEMORY;
+            const at = index orelse self.data.pages.items.len;
+            if (at > self.data.pages.items.len) return common.bounds;
             const item = model.Page.create(self.data.allocator, bytes) catch return com.E_OUTOFMEMORY;
+            defer item.release();
             item.proofread_initialized = self.data.proofread_mode;
+            return self.insertPrepared(at, item, out);
+        }
+
+        pub fn import_page(
+            self: *Self,
+            source_page: ?*abi.ILpProofreadPage.Raw,
+            index: u32,
+            mode: abi.PageImportMode,
+            out: PageOut,
+        ) HR {
+            if (out) |dest| dest.* = null;
+            const source = abi.ILpProofreadPage.fromRawTyped(source_page orelse return com.E_POINTER);
+            switch (mode) {
+                .strict, .translation_only, .flatten_proofread => {},
+                _ => return com.E_INVALIDARG,
+            }
+
+            // No source calls (including Release) while the target is locked. Its mode can change only once.
+            while (true) {
+                const proofread = blk: {
+                    self.data.lock();
+                    defer self.data.unlock();
+                    if (index > self.data.pages.items.len) return common.bounds;
+                    break :blk self.data.proofread_mode;
+                };
+                var item: *model.Page = undefined;
+                const hr = page_import.snapshot(self.data.allocator, source, proofread, mode, &item);
+                if (com.failed(hr)) return hr;
+                defer item.release();
+
+                self.data.lock();
+                defer self.data.unlock();
+                if (proofread != self.data.proofread_mode) continue;
+                if (index > self.data.pages.items.len) return common.bounds;
+                if (self.findPage(item.name) != null) return common.already_exists;
+                return self.insertPrepared(index, item, out);
+            }
+        }
+
+        fn insertPrepared(self: *Self, at: usize, item: *model.Page, out: PageOut) HR {
+            const pages = &self.data.pages;
+            pages.ensureUnusedCapacity(self.data.allocator, 1) catch return com.E_OUTOFMEMORY;
             if (out != null) {
                 const hr = page.Page.publish(enhanced, self.data, item, out);
-                if (com.failed(hr)) {
-                    item.release();
-                    return hr;
-                }
+                if (com.failed(hr)) return hr;
             }
-            pages.insertAssumeCapacity(at, item);
+            pages.insertAssumeCapacity(at, item.retain());
             return com.S_OK;
         }
 
